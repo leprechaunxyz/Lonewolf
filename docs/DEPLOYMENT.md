@@ -23,7 +23,7 @@ The GitHub source contains:
 - Portfolio-wide risk gating, a global stop, and a source-event-to-paper-order processor.
 - A Durable Object code path that invokes paper processing only when the operator explicitly selects `paper` mode.
 
-GitHub Actions typecheck and unit tests pass for the current implementation. This does not prove that the latest source has been deployed or that production bindings, provider secrets, and alarms work end-to-end.
+GitHub Actions now runs dependency audit, typecheck, Worker compilation, and unit tests. `npm run build:worker` emits the multi-module Worker bundle under `dist/worker-build/`; the main module is `worker/index.js`, with imported modules preserved in their relative directories. CI publishes this compiled bundle as the `lonewolf-worker-build` artifact. This does not prove that the latest source has been deployed or that production bindings, provider secrets, and alarms work end-to-end.
 
 ## Security behavior
 
@@ -39,7 +39,7 @@ GitHub Actions typecheck and unit tests pass for the current implementation. Thi
 1. Reconcile D1 schema and migration history. Create a documented baseline before using Wrangler migrations.
 2. Build/deploy the current GitHub source to `lonewolf-operator`, including the new paper modules and Durable Object engine. Verify the deployed module bundle matches the repository commit.
 3. Configure a workers.dev subdomain or an explicitly selected custom domain. Do not expose the dashboard until the operator route is protected.
-4. Configure `ADMIN_TOKEN`, `HELIUS_API_KEY`, and `BIRDEYE_API_KEY` as Worker secrets. Optionally configure `JUPITER_API_KEY` for higher API rate limits. Never put secrets in GitHub or chat.
+4. Configure `ADMIN_TOKEN`, `HELIUS_API_KEY`, `JUPITER_API_KEY`, and `BIRDEYE_API_KEY` as Worker secrets. Jupiter is required for paper quote pricing and token metadata; the keyless endpoint is rate-limited and is not accepted for unattended paper processing. Never put secrets in GitHub or chat.
 5. Sign in, start the Durable Object engine, and verify `/api/health`, D1, Durable Object binding, provider connectivity, and paper readiness. Readiness remains blocked while the engine is inactive.
 6. Rebuild the followed source wallets and confirm complete history and position integrity.
 7. Configure every required paper setting: base quote, initial capital, quote age, maximum source-signal age, simulated slippage, fees, price-impact limit, source-equity checkpoint age, all portfolio limits, reserve, and all token-safety thresholds.
