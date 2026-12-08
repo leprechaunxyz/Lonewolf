@@ -77,7 +77,7 @@ export default {
           weights.set(setting.key,Number(setting.value));
           if (weightKeys.every(key=>weights.has(key))) {
             const total = weightKeys.reduce((sum,key)=>sum+(weights.get(key) ?? 0),0);
-            if (Math.abs(total-1)>0.001) return json({error:"All five scoring weights must sum to 1. Current total: "+total.toFixed(4)},400);
+            if (Math.abs(total-1)>1e-9) return json({error:"All five scoring weights must sum to 1. Current total: "+total.toFixed(4)},400);
           }
         }
         const enabled = body.enabled === false ? 0 : 1;
