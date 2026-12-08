@@ -51,7 +51,7 @@ export class LoneWolfEngine {
         2,
       );
       await this.state.storage.put("lastRun",result);
-      const rebuild = await rebuildWalletPositions(this.env.DB);
+      const rebuild = await rebuildWalletPositions(this.env.DB,result.updatedWallets);
       await this.state.storage.put("lastRebuild",rebuild);
       await this.state.storage.delete("lastError");
     } catch (error) {
