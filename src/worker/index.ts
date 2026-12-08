@@ -115,7 +115,7 @@ export default {
         if (!env.HELIUS_API_KEY) return json({ error: "HELIUS_API_KEY is not configured" }, 503);
         const body = await request.json().catch(() => ({})) as { maxPagesPerWallet?: number };
         const maxPages = body.maxPagesPerWallet ?? 2;
-        const result = await runWatchlistBackfill(env.DB, env.HELIUS_API_KEY, Math.floor(Date.now() / 1000), maxPages, env.JUPITER_API_KEY);
+        const result = await runWatchlistBackfill(env.DB, env.HELIUS_API_KEY, Math.floor(Date.now() / 1000), maxPages);
         await audit(env.DB, "operator", "HELIUS_BACKFILL_RUN", result);
         return json({ ok: true, result });
       }
