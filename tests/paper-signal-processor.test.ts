@@ -12,9 +12,11 @@ function event(side:"buy"|"sell"="buy"):WalletActivityEvent{
 }
 function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any;traderStatus?:string;qualificationStatus?:string|null;earlierUnprocessed?:boolean;stopOnSecondRead?:boolean}={}){
  const calls:Array<{sql:string;args:unknown[]}>=[];
+ const prepared:string[]=[];
  const row=options.event??event();
  let stopReads=0;
  const db={prepare:(sql:string)=>{
+  prepared.push(sql);
   let args:unknown[]=[];
   return {
    bind(...values:unknown[]){args=values;return this},
@@ -39,7 +41,7 @@ function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;
    async run(){calls.push({sql,args});return {meta:{changes:1}}}
   };
  }} as unknown as D1QueryBinding;
- return {db,calls};
+ return {db,calls,prepared};
 }
 function context():PaperRuntimeContext{
  const riskLimits={maxDailyLossQuote:100,maxPortfolioDrawdownFraction:0.5,maxTotalOpenExposureQuote:1000,maxTokenExposureQuote:500,maxTraderExposureQuote:500,maxPositionExposureQuote:250,minimumOperatingReserveQuote:10};
@@ -78,6 +80,7 @@ describe("paper source signal processor",()=>{
   expect(result).toMatchObject({enabled:true,scanned:1,filled:0,skipped:0,retried:0});
   expect(mocks.executeCopy).not.toHaveBeenCalled();
   expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(false);
+  expect(memory.prepared.some(sql=>sql.includes("AND NOT EXISTS (SELECT 1 FROM ingestion_events earlier")&&sql.includes("earlier.slot<e.slot"))).toBe(true);
  });
  it("continues mirroring a disqualified trader's risk-reducing partial sell",async()=>{
   const memory=database({event:event("sell")}),ctx=context();
