@@ -5,6 +5,9 @@ export interface HeliusScanRequest {
   paginationToken?: string;
   tokenAccounts?: "balanceChanged" | "all";
   match?: Record<string, unknown>;
+  status?: "succeeded" | "failed" | "any";
+  returnShape?: "transactions" | "signatures" | "count";
+  budget?: { maxScannedTransactions: number };
 }
 
 export interface HeliusHistoryRequest {
@@ -117,13 +120,18 @@ export class HeliusParsedEventsClient {
       address: request.address,
       match: request.match ?? {},
       time: request.time,
-      returnShape: "transactions",
+      returnShape: request.returnShape ?? "transactions",
+      status: request.status ?? "succeeded",
       limit: request.limit ?? 100,
       ...(request.paginationToken ? { paginationToken: request.paginationToken } : {}),
-      ...(request.tokenAccounts ? { tokenAccounts: request.tokenAccounts } : {})
+      ...(request.tokenAccounts ? { tokenAccounts: request.tokenAccounts } : {}),
+      ...(request.budget ? { budget: request.budget } : {})
     };
     if (!Number.isInteger(body.limit) || body.limit < 1 || body.limit > 100) {
       throw new RangeError("limit must be an integer between 1 and 100");
+    }
+    if (request.budget && (!Number.isInteger(request.budget.maxScannedTransactions) || request.budget.maxScannedTransactions < 1 || request.budget.maxScannedTransactions > 10_000)) {
+      throw new RangeError("maxScannedTransactions must be between 1 and 10000");
     }
 
     const url = this.baseUrl + "/v1/parsed-events/scan?api-key=" + encodeURIComponent(this.options.apiKey);
