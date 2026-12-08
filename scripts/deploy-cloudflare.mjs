@@ -38,6 +38,19 @@ function assertObservability(settings){
  if(!o?.enabled||!o?.redact_query_string||!o?.logs?.enabled||!o?.logs?.persist)throw new Error("Refusing deployment: expected Worker observability and query-string redaction are not enabled.");
 }
 
+function assertRequiredSecrets(settings){
+ const bindings=settings?.result?.bindings||[];
+ const required=["ADMIN_TOKEN","HELIUS_API_KEY","JUPITER_API_KEY","BIRDEYE_API_KEY"];
+ const missing=required.filter(name=>!bindings.some(binding=>binding.name===name&&binding.type==="secret_text"));
+ if(missing.length)throw new Error("Refusing deployment: required Worker secrets are missing: "+missing.join(", "));
+}
+function assertRequiredSchema(schema){
+ const tables=new Set((schema?.result?.[0]?.results||[]).map(row=>row.name));
+ const required=["wallet_watchlist","ingestion_checkpoints","ingestion_events","trader_profiles","trade_ledger","positions","wallet_history_integrity","trader_base_quote_performance","trader_base_quote_risk_state","paper_orders","paper_fills","paper_signal_attempts","paper_runtime_baseline","paper_portfolio_state"];
+ const missing=required.filter(name=>!tables.has(name));
+ if(missing.length)throw new Error("Refusing deployment: required D1 tables are missing: "+missing.join(", "));
+}
+
 const settingsPath="/accounts/"+accountId+"/workers/scripts/"+workerName+"/settings";
 const scriptSettingsPath="/accounts/"+accountId+"/workers/scripts/"+workerName+"/script-settings";
 const d1Path="/accounts/"+accountId+"/d1/database/"+databaseId+"/query";
@@ -50,9 +63,12 @@ const rows=preflight.result?.[0]?.results||[];
 const mode=rows.find(row=>row.key==="mode")?.value||"observe";
 const paused=rows.find(row=>row.key==="trading_paused")?.value;
 if(mode!=="observe"||paused!=="1")throw new Error("Refusing deployment: production must be in observe mode with the global stop engaged.");
+const schema=await api(d1Path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sql:"SELECT name FROM sqlite_master WHERE type='table'"})});
+assertRequiredSchema(schema);
 
 const before=await api(settingsPath);
 assertExistingBindings(before);
+assertRequiredSecrets(before);
 const observabilityBefore=await api(scriptSettingsPath);
 assertObservability(observabilityBefore);
 
@@ -67,6 +83,7 @@ for(const path of files){
 const uploaded=await api("/accounts/"+accountId+"/workers/scripts/"+workerName+"/content",{method:"PUT",body:form});
 const after=await api(settingsPath);
 assertExistingBindings(after);
+assertRequiredSecrets(after);
 const observabilityAfter=await api(scriptSettingsPath);
 assertObservability(observabilityAfter);
 
@@ -75,5 +92,5 @@ process.stdout.write(JSON.stringify({
  uploadedVersion:uploaded.result?.id||uploaded.result?.etag||null,
  mode,globalStopEngaged:true,
  d1BindingPreserved:true,durableObjectBindingPreserved:true,
- observabilityPreserved:true,publicRoutingChanged:false,secretsChanged:false
+ observabilityPreserved:true,requiredSecretsVerified:true,requiredSchemaVerified:true,publicRoutingChanged:false,secretsChanged:false
 },null,2)+"\n");
