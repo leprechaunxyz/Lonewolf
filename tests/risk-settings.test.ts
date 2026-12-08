@@ -21,5 +21,7 @@ describe("risk setting validation",()=>{
   expect(validateRiskSetting("require_verified_tokens","true").value).toBe("true");
   expect(()=>validateRiskSetting("require_freeze_authority_disabled","yes")).toThrow(/true or false/);
   expect(()=>validateRiskSetting("minimum_token_organic_score","101")).toThrow(/range/);
+  expect(validateRiskSetting("reject_transfer_fee_enabled","true").value).toBe("true");
+  expect(validateRiskSetting("reject_mutable_metadata","false").value).toBe("false");
  });
 });
