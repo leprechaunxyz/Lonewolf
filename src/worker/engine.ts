@@ -38,7 +38,15 @@ export class LoneWolfEngine {
         return this.json({ok:false,error:"HELIUS_API_KEY is not configured"},503);
       }
       await this.state.storage.put("active",true);
-      await this.state.storage.setAlarm(Date.now()+1000);
+      try{
+        await this.state.storage.setAlarm(Date.now()+1000);
+        await this.state.storage.delete("lastAlarmError");
+      }catch(error){
+        await this.state.storage.put("active",false);
+        const message=error instanceof Error?error.message:"Unable to schedule engine alarm";
+        await this.state.storage.put("lastAlarmError",message);
+        return this.json({ok:false,error:message},503);
+      }
       return this.json({ok:true,message:"Background ingestion started. Paper processing runs only in explicitly configured paper mode; live execution remains disabled.",...(await this.status())});
     }
     if (request.method === "POST" && url.pathname === "/stop") {
@@ -48,8 +56,15 @@ export class LoneWolfEngine {
     }
     if (request.method === "POST" && url.pathname === "/wake") {
       if(!(await this.state.storage.get<boolean>("active")))return this.json({ok:false,error:"Background engine is not active"},409);
-      await this.state.storage.setAlarm(Date.now()+1000);
-      return this.json({ok:true,message:"Background engine scheduled to run immediately after the operating-mode change."});
+      try{
+        await this.state.storage.setAlarm(Date.now()+1000);
+        await this.state.storage.delete("lastAlarmError");
+        return this.json({ok:true,message:"Background engine scheduled to run immediately after the operator control change."});
+      }catch(error){
+        const message=error instanceof Error?error.message:"Unable to schedule engine wake";
+        await this.state.storage.put("lastAlarmError",message);
+        return this.json({ok:false,error:message},503);
+      }
     }
     return this.json({error:"Not found"},404);
   }
@@ -181,7 +196,12 @@ export class LoneWolfEngine {
         // Keep the observe-mode interval as a safe fallback when D1 cannot provide the mode.
         await this.state.storage.put("lastScheduleError",error instanceof Error?error.message:"Unable to read engine mode for next alarm");
       }
-      await this.state.storage.setAlarm(Date.now()+nextDelayMs);
+      try{
+        await this.state.storage.setAlarm(Date.now()+nextDelayMs);
+        await this.state.storage.delete("lastAlarmError");
+      }catch(error){
+        await this.state.storage.put("lastAlarmError",error instanceof Error?error.message:"Unable to schedule next engine alarm");
+      }
     }
   }
 
@@ -203,6 +223,7 @@ export class LoneWolfEngine {
       lastPaperRiskMarkError: await this.state.storage.get<string>("lastPaperRiskMarkError") ?? null,
       lastError: await this.state.storage.get<string>("lastError") ?? null,
       lastScheduleError: await this.state.storage.get<string>("lastScheduleError") ?? null,
+      lastAlarmError: await this.state.storage.get<string>("lastAlarmError") ?? null,
       mode: (await this.env.DB.prepare("SELECT value FROM risk_configuration WHERE key='mode' AND enabled=1").first<{value:string}>())?.value ?? "observe",
       liveExecutionAvailable: false,
       paperExecutionAvailable: false
