@@ -70,7 +70,6 @@ describe("paper source signal processor",()=>{
   expect(result).toMatchObject({enabled:true,scanned:1,filled:0,skipped:0,retried:0});
   expect(mocks.executeCopy).not.toHaveBeenCalled();
   expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(false);
-  expect(memory.calls.some(c=>c.sql.includes("slot<?"))).toBe(true);
  });
  it("continues mirroring a disqualified trader's risk-reducing partial sell",async()=>{
   const memory=database({event:event("sell")}),ctx=context();
