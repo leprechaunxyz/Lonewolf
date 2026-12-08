@@ -8,6 +8,8 @@
   - historical token USD price at a Unix timestamp;
   - historical wallet net-worth details at hourly checkpoints.
 
+The authenticated `POST /api/portfolio/historical-equity` endpoint retrieves and persists a wallet's hourly historical equity in the configured base quote; `GET /api/portfolio/historical-equity` lists stored checkpoints. Existing checkpoints are reused before provider calls to avoid repeat API charges. The endpoint requires `BIRDEYE_API_KEY` and an active watchlist wallet.
+
 The Birdeye wallet net-worth endpoint is documented as Solana-only, with `1h` snapshots limited to the previous seven days. It returns per-asset balance, historical USD price, and USD value; requests are paginated with up to 100 assets per page. The provider documents a 40 compute-unit cost per request. This is a paid-provider dependency whose plan access and account limits must be verified before production use.
 
 ## Precision boundary
