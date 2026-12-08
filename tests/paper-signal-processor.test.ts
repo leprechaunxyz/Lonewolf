@@ -132,7 +132,7 @@ describe("paper source signal processor",()=>{
   const runtimeContext=context();
   const result=await processPaperCopySignals({db:memory.db,context:runtimeContext,sourceEquity,nowMs:nowSeconds*1000});
   expect(result.filled).toBe(1);
-  expect(runtimeContext.quoteConverter.convert).toHaveBeenCalledWith(0.5,"SOL","USDC",nowSeconds);
+  expect(runtimeContext.quoteConverter.convert).toHaveBeenCalledWith(0.5,"SOL","USDC",nowSeconds-100);
   expect(sourceEquity.resolve).toHaveBeenCalledWith(expect.objectContaining({quoteMint:"USDC"}),nowSeconds);
   expect(mocks.executeCopy).toHaveBeenCalledWith(expect.anything(),expect.anything(),expect.anything(),expect.objectContaining({
    quoteMint:"USDC",plan:expect.objectContaining({action:"buy",requestedNotionalQuote:25,allowedNotionalQuote:25})
