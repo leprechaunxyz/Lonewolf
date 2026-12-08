@@ -1,10 +1,12 @@
 import type {D1QueryBinding} from "../worker/helius-service.js";
+import {loadPaperRuntimeConfiguration} from "./config-service.js";
 interface SettingRow {key:string;value:string;enabled:number}
 interface CountRow {count:number}
 export interface PaperReadinessEnvironment {heliusApiKeyConfigured:boolean;jupiterApiKeyConfigured:boolean;birdeyeApiKeyConfigured:boolean;engineActive:boolean;enginePipelineHealthy?:boolean}
 export interface PaperReadinessReport {
  ready:boolean;
  blockers:string[];
+ configurationError:string|null;
  missingSettings:string[];
  counts:{activeWallets:number;qualifiedFollowedTraders:number;completeRiskStates:number;sourceDataReadyFollowed:number};
  mode:string;
@@ -29,6 +31,12 @@ export async function evaluatePaperReadiness(
  const mode=settings.get("mode")?.value??"observe";
  const counts={activeWallets:wallets?.count??0,qualifiedFollowedTraders:followed?.count??0,completeRiskStates:riskStates?.count??0,sourceDataReadyFollowed:sourceReady?.count??0};
  const blockers:string[]=[];
+ let configurationError:string|null=null;
+ if(missingSettings.length===0){
+  try{await loadPaperRuntimeConfiguration(db);}
+  catch(error){configurationError=error instanceof Error?error.message:"Paper configuration validation failed";}
+ }
+ if(configurationError)blockers.push("paper_execution_configuration_invalid");
  if(!environment.engineActive)blockers.push("background_engine_not_active");
  if(environment.enginePipelineHealthy===false)blockers.push("engine_pipeline_has_recent_errors");
  if(mode!=="paper")blockers.push("paper_mode_not_enabled");
@@ -47,5 +55,5 @@ export async function evaluatePaperReadiness(
  if(baseline&&(baseline.quote_mint!==configuredQuote||baseline.initial_capital_quote!==configuredCapital))blockers.push("paper_runtime_baseline_mismatch");
  const paused=await db.prepare("SELECT value FROM app_settings WHERE key='trading_paused'").first<{value:string}>();
  if(paused?.value!=="0")blockers.push("global_stop_engaged_new_buys_paused");
- return {ready:blockers.length===0,blockers,missingSettings,counts,mode,engineActive:environment.engineActive};
+ return {ready:blockers.length===0,blockers,missingSettings,configurationError,counts,mode,engineActive:environment.engineActive};
 }
