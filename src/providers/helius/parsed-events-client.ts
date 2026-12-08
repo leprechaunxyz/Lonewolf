@@ -6,6 +6,17 @@ export interface HeliusScanRequest {
   tokenAccounts?: "balanceChanged" | "all";
 }
 
+export interface HeliusHistoryRequest {
+  address: string;
+  blockTimeGte?: number;
+  blockTimeLte?: number;
+  limit?: number;
+  paginationToken?: string;
+  sortOrder?: "asc" | "desc";
+  status?: "succeeded" | "failed" | "any";
+  tokenAccounts?: "none" | "balanceChanged" | "all";
+}
+
 export interface HeliusScanPage {
   data: unknown[];
   paginationToken?: string | null;
@@ -33,6 +44,67 @@ export class HeliusParsedEventsClient {
     this.maxRetries = options.maxRetries ?? 3;
     this.retryBaseDelayMs = options.retryBaseDelayMs ?? 500;
     if (!Number.isInteger(this.maxRetries) || this.maxRetries < 0) throw new RangeError("maxRetries must be a non-negative integer");
+  }
+
+  async getTransactionHistory(request: HeliusHistoryRequest): Promise<HeliusScanPage> {
+    if (!request.address.trim()) throw new Error("address is required");
+    if (request.blockTimeGte !== undefined && !Number.isSafeInteger(request.blockTimeGte)) {
+      throw new RangeError("blockTimeGte must be Unix seconds");
+    }
+    if (request.blockTimeLte !== undefined && !Number.isSafeInteger(request.blockTimeLte)) {
+      throw new RangeError("blockTimeLte must be Unix seconds");
+    }
+    if (request.blockTimeGte !== undefined && request.blockTimeLte !== undefined &&
+        request.blockTimeGte >= request.blockTimeLte) {
+      throw new RangeError("blockTimeGte must be earlier than blockTimeLte");
+    }
+    const body = {
+      address: request.address,
+      limit: request.limit ?? 100,
+      sortOrder: request.sortOrder ?? "asc",
+      status: request.status ?? "succeeded",
+      ...(request.blockTimeGte !== undefined ? { blockTimeGte: request.blockTimeGte } : {}),
+      ...(request.blockTimeLte !== undefined ? { blockTimeLte: request.blockTimeLte } : {}),
+      ...(request.paginationToken ? { paginationToken: request.paginationToken } : {}),
+      ...(request.tokenAccounts ? { tokenAccounts: request.tokenAccounts } : {})
+    };
+    if (!Number.isInteger(body.limit) || body.limit < 1 || body.limit > 100) {
+      throw new RangeError("limit must be an integer between 1 and 100");
+    }
+    return this.postPage("/v1/parsed-events/transaction-history", body);
+  }
+
+  private async postPage(path: string, body: Record<string, unknown>): Promise<HeliusScanPage> {
+    const url = this.baseUrl + path + "?api-key=" + encodeURIComponent(this.options.apiKey);
+    let lastError: Error | undefined;
+    for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
+      let response: Response;
+      try {
+        response = await this.fetchImpl(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body)
+        });
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error("Helius request failed");
+        if (attempt === this.maxRetries) throw lastError;
+        await delay(this.retryBaseDelayMs * 2 ** attempt);
+        continue;
+      }
+      if (response.ok) {
+        const payload: unknown = await response.json();
+        if (!isRecord(payload) || !Array.isArray(payload.data)) {
+          throw new Error("Helius Parsed Events response has an unexpected shape");
+        }
+        return payload as unknown as HeliusScanPage;
+      }
+      const responseText = await response.text();
+      lastError = new Error("Helius API returned HTTP " + response.status + ": " + responseText.slice(0, 300));
+      if (![429,500,502,503,504].includes(response.status) || attempt === this.maxRetries) throw lastError;
+      const retryAfter = Number(response.headers.get("retry-after"));
+      await delay(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : this.retryBaseDelayMs * 2 ** attempt);
+    }
+    throw lastError ?? new Error("Helius request failed");
   }
 
   async scanAddress(request: HeliusScanRequest): Promise<HeliusScanPage> {
