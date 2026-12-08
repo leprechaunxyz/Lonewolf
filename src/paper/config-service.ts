@@ -3,7 +3,7 @@ import type {PaperCopyExecutionConfig} from "./copy-execution-service.js";
 import type {PaperPortfolioRiskLimits} from "../risk/paper-risk-gate.js";
 const REQUIRED=[
  "base_quote_mint","paper_initial_capital_quote","paper_max_quote_age_ms",
- "paper_simulated_slippage_bps","paper_fee_bps","paper_fixed_fee_quote","paper_max_price_impact_fraction","max_daily_loss_quote","max_portfolio_drawdown_fraction","max_total_open_exposure_quote","max_token_exposure_quote","max_trader_exposure_quote","max_position_exposure_quote","minimum_operating_reserve_quote"
+ "paper_simulated_slippage_bps","paper_fee_bps","paper_fixed_fee_quote","paper_max_price_impact_fraction","paper_source_equity_max_checkpoint_age_seconds","max_daily_loss_quote","max_portfolio_drawdown_fraction","max_total_open_exposure_quote","max_token_exposure_quote","max_trader_exposure_quote","max_position_exposure_quote","minimum_operating_reserve_quote"
 ] as const;
 interface SettingRow {key:string;value:string;enabled:number}
 export interface PaperRuntimeConfiguration {
@@ -11,10 +11,11 @@ export interface PaperRuntimeConfiguration {
  initialCash:Record<string,number>;
  execution:PaperCopyExecutionConfig;
  riskLimits:PaperPortfolioRiskLimits;
+ sourceEquityMaxCheckpointAgeSeconds:number;
 }
 /** Paper mode is not ready unless every capital, quote, fee, slippage and quote-safety setting is explicit. */
 export async function loadPaperRuntimeConfiguration(db:PaperD1Database):Promise<PaperRuntimeConfiguration>{
- const result=await db.prepare("SELECT key,value,enabled FROM risk_configuration WHERE key IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+ const result=await db.prepare("SELECT key,value,enabled FROM risk_configuration WHERE key IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
   .bind(...REQUIRED).all<SettingRow>();
  const settings=new Map((result.results??[]).map(row=>[row.key,row]));
  const missing=REQUIRED.filter(key=>!settings.has(key)||settings.get(key)?.enabled!==1);
@@ -39,5 +40,7 @@ export async function loadPaperRuntimeConfiguration(db:PaperD1Database):Promise<
  }
  const riskLimits:PaperPortfolioRiskLimits={maxDailyLossQuote:Number(value("max_daily_loss_quote")),maxPortfolioDrawdownFraction:Number(value("max_portfolio_drawdown_fraction")),maxTotalOpenExposureQuote:Number(value("max_total_open_exposure_quote")),maxTokenExposureQuote:Number(value("max_token_exposure_quote")),maxTraderExposureQuote:Number(value("max_trader_exposure_quote")),maxPositionExposureQuote:Number(value("max_position_exposure_quote")),minimumOperatingReserveQuote:Number(value("minimum_operating_reserve_quote"))};
  if(Object.entries(riskLimits).some(([key,number])=>!Number.isFinite(number)||number<0)||riskLimits.maxPortfolioDrawdownFraction>1)throw new Error("Stored paper portfolio risk limits failed validation");
- return {quoteMint,initialCash:{[quoteMint]:initialCapital},execution,riskLimits};
+ const sourceEquityMaxCheckpointAgeSeconds=Number(value("paper_source_equity_max_checkpoint_age_seconds"));
+ if(!Number.isInteger(sourceEquityMaxCheckpointAgeSeconds)||sourceEquityMaxCheckpointAgeSeconds<1||sourceEquityMaxCheckpointAgeSeconds>3600)throw new Error("Stored source-equity checkpoint age failed validation");
+ return {quoteMint,initialCash:{[quoteMint]:initialCapital},execution,riskLimits,sourceEquityMaxCheckpointAgeSeconds};
 }
