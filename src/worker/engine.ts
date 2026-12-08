@@ -1,5 +1,5 @@
 import { runWatchlistBackfill } from "./helius-service.js";
-import type { D1Binding } from "../storage/d1-event-store.js";
+import type { D1QueryBinding } from "./helius-service.js";
 
 interface EngineStorage {
   get<T>(key: string): Promise<T | undefined>;
@@ -9,14 +9,7 @@ interface EngineStorage {
 }
 interface EngineState { storage: EngineStorage }
 interface EngineEnv {
-  DB: D1Binding & {
-    prepare(sql: string): {
-      bind(...values: unknown[]): unknown;
-      all<T = Record<string, unknown>>(): Promise<{results?:T[]}>;
-      first<T = Record<string, unknown>>(): Promise<T|null>;
-      run(): Promise<{meta?:{changes?:number}}>;
-    };
-  };
+  DB: D1QueryBinding;
   HELIUS_API_KEY?: string;
   JUPITER_API_KEY?: string;
 }
