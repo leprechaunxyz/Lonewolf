@@ -4,7 +4,7 @@ import { BirdeyeHistoricalPriceClient } from "../providers/birdeye/historical-pr
 import { refreshCandidateProfiles } from "./candidate-service.js";
 import { rebalanceFollowingTraders } from "./following-service.js";
 import { runProgramWalletDiscovery } from "./discovery-service.js";
-import type { D1QueryBinding } from "./helius-service.js";
+import type { D1QueryBinding, WatchlistBackfillResult } from "./helius-service.js";
 import { createPaperRuntimeContext } from "../paper/runtime-factory.js";
 import { BirdeyeEventTimeSourceEquityService } from "../paper/event-time-source-equity-service.js";
 import { processPaperCopySignals } from "../paper/signal-processor.js";
@@ -70,7 +70,7 @@ export class LoneWolfEngine {
         }
       }
       let corePipelineHealthy=true;
-      let backfillResult:{completedWallets:string[];[key:string]:unknown}={completedWallets:[]};
+      let backfillResult:WatchlistBackfillResult={walletsScanned:0,pagesScanned:0,transactionsSeen:0,normalizedEvents:0,acceptedTrades:0,completeWallets:0,completedWallets:[],errors:[]};
       try{
         const result=await runWatchlistBackfill(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,2);
         backfillResult=result;
