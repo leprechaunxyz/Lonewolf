@@ -92,6 +92,7 @@ export class PaperExecutor {
       });
     } else {
       if (request.tokenQuantity > current.quantity + 1e-12) throw new Error("Paper sell exceeds open position");
+      if (notionalQuote < request.feeQuote) throw new Error("Paper sell fees exceed gross proceeds");
       const releasedCost = current.averageCostQuote * request.tokenQuantity;
       realizedPnlQuote = notionalQuote - request.feeQuote - releasedCost;
       const quantity = Math.max(0, current.quantity - request.tokenQuantity);
