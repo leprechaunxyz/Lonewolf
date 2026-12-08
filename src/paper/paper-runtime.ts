@@ -20,8 +20,10 @@ export async function restorePaperRuntime(db:PaperD1Database,initialCash:Record<
  return {executor,store,initialCash:cash,restoredFills:records.length,cancelledOrphanedOrders,poisoned:false};
 }
 
+export class PaperExecutionBlockedError extends Error { constructor(reason:string){super(reason);this.name="PaperExecutionBlockedError";} }
+
 export async function executePersistentPaperOrder(
- runtime:PaperRuntime,traderAddress:string,request:PaperOrderRequest
+ runtime:PaperRuntime,traderAddress:string,request:PaperOrderRequest,beforeFill?:()=>Promise<boolean>
 ):Promise<PaperFill>{
  if(runtime.poisoned)throw new Error("Paper runtime is halted after a persistence/replay failure: "+(runtime.poisonReason??"restart required"));
  const order=await runtime.store.createOrder(request.idempotencyKey,traderAddress,request);
@@ -34,6 +36,10 @@ export async function executePersistentPaperOrder(
   catch(error){runtime.poisoned=true;runtime.poisonReason=error instanceof Error?error.message:"filled order replay failed";throw new Error("Paper runtime halted: persisted fill does not match the in-memory ledger");}
  }
  if(order.status!=="planned")throw new Error("Paper order is not in a fillable state: "+order.status);
+ if(beforeFill&&await beforeFill()){
+  await runtime.store.rejectOrder(request.idempotencyKey,"global_stop_engaged_before_paper_fill");
+  throw new PaperExecutionBlockedError("global_stop_engaged");
+ }
  let fill:PaperFill;
  try{fill=runtime.executor.execute(request,traderAddress);}
  catch(error){
