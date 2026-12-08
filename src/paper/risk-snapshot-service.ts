@@ -1,4 +1,5 @@
 import type {PaperPortfolioRiskSnapshot} from "../risk/paper-risk-gate.js";
+import {PaperExecutor} from "./paper-executor.js";
 import type {PaperRuntime} from "./paper-runtime.js";
 import type {JupiterPaperQuoteProvider} from "./jupiter-quote-provider.js";
 import type {PaperD1Database,PaperReplayRecord} from "../storage/d1-paper-store.js";
@@ -22,6 +23,18 @@ export async function buildPaperRiskSnapshot(
  if(positions.some(position=>position.quoteMint!==request.quoteMint))throw new Error("Paper portfolio contains positions outside the configured base quote");
  const records=await runtime.store.listFilledOrderRequests();
  if(records.length!==portfolio.fills.length)throw new Error("Durable paper fill count does not match the in-memory simulator");
+ const replayExecutor=new PaperExecutor(runtime.initialCash);
+ for(const record of records){
+  const replayed=replayExecutor.execute(record.request,record.traderAddress),persisted=record.fill;
+  if(replayed.idempotencyKey!==persisted.idempotency_key||replayed.tokenQuantity!==persisted.token_quantity||
+   replayed.executionPriceQuote!==persisted.execution_price_quote||replayed.notionalQuote!==persisted.notional_quote||
+   replayed.feeQuote!==persisted.fee_quote||replayed.realizedPnlQuote!==persisted.realized_pnl_quote||replayed.filledAt!==persisted.filled_at){
+   throw new Error("Durable paper fill does not match deterministic request replay");
+  }
+ }
+ const replayedPortfolio=replayExecutor.snapshot();
+ assertNumericMapsMatch(replayedPortfolio.cashByMint,portfolio.cashByMint,"cash balance");
+ assertNumericMapsMatch(replayedPortfolio.realizedPnlByQuoteMint,portfolio.realizedPnlByQuoteMint,"realized PnL");
  const perTrader=new Map<string,PositionState>();
  for(const record of records)applyReplayRecord(perTrader,record,request.quoteMint);
  const executorTraderPositions=new Map(portfolio.traderPositions.map(position=>[position.traderAddress+"|"+position.tokenMint,position]));
@@ -88,6 +101,10 @@ export async function buildPaperRiskSnapshot(
  await db.prepare("INSERT INTO paper_portfolio_state(quote_mint,daily_date,daily_start_equity_quote,peak_equity_quote,last_equity_quote,updated_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(quote_mint) DO UPDATE SET daily_date=excluded.daily_date,daily_start_equity_quote=excluded.daily_start_equity_quote,peak_equity_quote=MAX(paper_portfolio_state.peak_equity_quote,excluded.peak_equity_quote),last_equity_quote=excluded.last_equity_quote,updated_at=CURRENT_TIMESTAMP")
   .bind(request.quoteMint,today,dailyStartEquity,peakEquityQuote,equityQuote).run();
  return {snapshot:{equityQuote,cashQuote,dailyNetPnlQuote,peakEquityQuote,totalOpenExposureQuote,tokenOpenExposureQuote,traderOpenExposureQuote,positionOpenExposureQuote},markPrices,asOf:nowMs};
+}
+function assertNumericMapsMatch(expected:Record<string,number>,actual:Record<string,number>,label:string):void{
+ const keys=new Set([...Object.keys(expected),...Object.keys(actual)]);
+ for(const key of keys){const a=expected[key]??0,b=actual[key]??0;const tolerance=1e-8*Math.max(1,Math.abs(a),Math.abs(b));if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a-b)>tolerance)throw new Error("Paper "+label+" does not reconcile with deterministic durable replay");}
 }
 function applyReplayRecord(positions:Map<string,PositionState>,record:PaperReplayRecord,quoteMint:string):void{
  if(!record.traderAddress||record.request.quoteMint!==quoteMint)throw new Error("Paper replay contains an unexpected trader or quote asset");
