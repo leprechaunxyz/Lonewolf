@@ -79,6 +79,11 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
     .bind(quoteMint,address).run();
    result.unscored++;continue;
   }
+  if(!Number.isSafeInteger(row.window_start)||!Number.isSafeInteger(row.window_end)||row.window_end-row.window_start!==5*24*60*60){
+   await db.prepare("UPDATE trader_profiles SET status=CASE WHEN status='following' THEN 'candidate' ELSE status END,qualification_status='unscored',qualification_reason='invalid_five_day_evaluation_window',quote_mint=?,updated_at=datetime('now') WHERE address=?")
+    .bind(quoteMint,address).run();
+   result.unscored++;continue;
+  }
   if(row.valuation_complete!==1){
    let unpriced:string[]=[];
    try{const parsed=JSON.parse(row.unpriced_quote_mints_json);if(Array.isArray(parsed))unpriced=parsed.filter((mint):mint is string=>typeof mint==="string");}catch{}
