@@ -39,7 +39,7 @@ GitHub Actions now runs dependency audit, typecheck, Worker compilation, and uni
 
 ## Prepared source-sync deployment
 
-A manually dispatched GitHub Actions workflow now exists at `.github/workflows/deploy-cloudflare.yml`. It rebuilds and tests the Worker, then uses `PUT /workers/scripts/{name}/content` to replace code only. This endpoint does not replace Worker settings, bindings, secrets, or public routing. The deployment script verifies the existing D1 and Durable Object bindings, observability settings, required D1 tables, and required Worker secret binding names/types before and after upload. It never reads or prints secret values.
+A manually dispatched GitHub Actions workflow now exists at `.github/workflows/deploy-cloudflare.yml`. It rebuilds and tests the Worker, then uses `PUT /workers/scripts/{name}/content` to replace code only. This endpoint does not replace Worker settings, bindings, secrets, or public routing. The deployment script verifies the existing D1 and Durable Object bindings, observability settings, required D1 tables, and required Worker secret names/types through Cloudflare's dedicated secrets endpoint before and after upload. It never reads or prints secret values.
 
 The workflow has a mandatory observe-only preflight: it refuses to upload unless the D1 mode is `observe` (or absent, which defaults to observe) and `trading_paused` is `1`. It never enables a workers.dev subdomain or custom route. To use it, the repository needs a `CLOUDFLARE_API_TOKEN` Actions secret with Workers Scripts Read/Write and D1 Read permissions. No token is stored in the repository or chat. The workflow is manual and requires its observe-only confirmation input.
 
