@@ -1,0 +1,33 @@
+import { describe, expect, it, vi } from "vitest";
+import { D1PaperStore, type PaperD1Database } from "../src/storage/d1-paper-store.js";
+import type { PaperFill, PaperOrderRequest } from "../src/paper/paper-executor.js";
+
+const request: PaperOrderRequest = {
+  idempotencyKey:"order-1",side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",
+  tokenQuantity:2,referencePriceQuote:3,quoteTimestamp:100,now:110,
+  maxQuoteAgeMs:1000,simulatedSlippageBps:20,feeQuote:0.1
+};
+const fill: PaperFill = {
+  idempotencyKey:"order-1",side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",
+  tokenQuantity:2,executionPriceQuote:3.006,notionalQuote:6.012,
+  feeQuote:0.1,realizedPnlQuote:0,filledAt:110,mode:"paper"
+};
+describe("D1PaperStore",()=>{
+  it("creates an idempotent planned order and detects key collisions",async()=>{
+    const order={idempotency_key:"order-1",trader_address:"trader",token_mint:"TOKEN",quote_mint:"USDC",side:"buy",requested_quantity:2,status:"planned",rejection_reason:null};
+    const statement={bind:vi.fn().mockReturnThis(),run:vi.fn().mockResolvedValue({meta:{changes:1}}),first:vi.fn().mockResolvedValue(order)};
+    const db={prepare:vi.fn().mockReturnValue(statement)} as unknown as PaperD1Database;
+    const store=new D1PaperStore(db);
+    expect((await store.createOrder("order-1","trader",request)).status).toBe("planned");
+    await expect(store.createOrder("order-1","different-trader",request)).rejects.toThrow(/different paper order/);
+  });
+  it("detects duplicate fills and records new fills",async()=>{
+    const first={bind:vi.fn().mockReturnThis(),run:vi.fn().mockResolvedValue({meta:{changes:1}}),first:vi.fn().mockResolvedValue(null)};
+    const insert={bind:vi.fn().mockReturnThis(),run:vi.fn().mockResolvedValue({meta:{changes:1}}),first:vi.fn()};
+    const update={bind:vi.fn().mockReturnThis(),run:vi.fn().mockResolvedValue({meta:{changes:1}}),first:vi.fn()};
+    const db={prepare:vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(insert).mockReturnValueOnce(update)} as unknown as PaperD1Database;
+    const store=new D1PaperStore(db);
+    expect(await store.recordFill(fill)).toBe("inserted");
+    expect(db.prepare).toHaveBeenCalledTimes(3);
+  });
+});
