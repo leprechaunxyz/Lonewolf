@@ -10,16 +10,17 @@ const nowSeconds=1_700_000_200;
 function event(side:"buy"|"sell"="buy"):WalletActivityEvent{
  return {eventId:"signature:0",signature:"signature",slot:100,eventIndex:0,blockTime:1_700_000_100,walletAddress:"trader",classification:"swap_trade",tokenMint:"TOKEN",side,tokenAmount:2,quoteMint:"USDC",quoteAmount:100,feeQuoteAmount:0};
 }
-function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any;traderStatus?:string;qualificationStatus?:string|null;earlierUnprocessed?:boolean}={}){
+function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any;traderStatus?:string;qualificationStatus?:string|null;earlierUnprocessed?:boolean;stopOnSecondRead?:boolean}={}){
  const calls:Array<{sql:string;args:unknown[]}>=[];
  const row=options.event??event();
+ let stopReads=0;
  const db={prepare:(sql:string)=>{
   let args:unknown[]=[];
   return {
    bind(...values:unknown[]){args=values;return this},
    async first<T>():Promise<T|null>{
     if(sql.includes("FROM risk_configuration WHERE key='mode'"))return {value:"paper",enabled:1} as T;
-    if(sql.includes("FROM app_settings"))return {value:options.stop??"0"} as T;
+    if(sql.includes("FROM app_settings")){stopReads++;return {value:options.stopOnSecondRead&&stopReads>=2?"1":options.stop??"0"} as T;}
     if(sql.includes("FROM paper_runtime_baseline"))return {started_at:1_700_000_000} as T;
     if(sql.includes("FROM ingestion_events")&&sql.includes("slot<?"))return options.earlierUnprocessed?{event_id:"earlier-event"} as T:null;
     if(sql.includes("FROM paper_signal_attempts"))return (options.attempt??null) as T|null;
@@ -61,6 +62,13 @@ describe("paper source signal processor",()=>{
   const result=await processPaperCopySignals({db:memory.db,context:ctx,sourceEquity,nowMs:nowSeconds*1000});
   expect(result).toMatchObject({enabled:true,scanned:1,skipped:1,filled:0,retried:0});
   expect(sourceEquity.resolve).not.toHaveBeenCalled();
+  expect(mocks.executeCopy).not.toHaveBeenCalled();
+  expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(true);
+ });
+ it("rechecks the global stop immediately before executing a buy",async()=>{
+  const memory=database({stopOnSecondRead:true});
+  const result=await processPaperCopySignals({db:memory.db,context:context(),sourceEquity,nowMs:nowSeconds*1000});
+  expect(result).toMatchObject({enabled:true,scanned:1,skipped:1,filled:0,retried:0});
   expect(mocks.executeCopy).not.toHaveBeenCalled();
   expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(true);
  });
