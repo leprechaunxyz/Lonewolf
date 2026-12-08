@@ -13,7 +13,6 @@ interface EngineState { storage: EngineStorage }
 interface EngineEnv {
   DB: D1QueryBinding;
   HELIUS_API_KEY?: string;
-  JUPITER_API_KEY?: string;
 }
 
 export class LoneWolfEngine {
@@ -50,7 +49,6 @@ export class LoneWolfEngine {
         this.env.HELIUS_API_KEY,
         Math.floor(Date.now()/1000),
         2,
-        this.env.JUPITER_API_KEY
       );
       await this.state.storage.put("lastRun",result);
       const rebuild = await rebuildWalletPositions(this.env.DB);
