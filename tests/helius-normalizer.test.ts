@@ -43,6 +43,24 @@ describe("normalizeHeliusTransaction", () => {
     });
   });
 
+  it("supports Parsed Events timestamp and raw amount/decimals transfer fields", () => {
+    const result = normalizeHeliusTransaction({
+      signature: "parsed-fields", slot: 222, timestamp: 1_700_000_200,
+      parserStatus: "OK",
+      parsed: {
+        summary: { type: "swap" },
+        tokenTransfers: [
+          { from: "wallet", mint: "USDC", amount: "2500000", decimals: 6 },
+          { to: "wallet", mint: "TOKEN", amount: "500000000", decimals: 8 }
+        ]
+      }
+    }, options);
+    expect(result.event).toMatchObject({
+      classification: "swap_trade", side: "buy", tokenAmount: 5,
+      quoteAmount: 2.5, blockTime: 1_700_000_200
+    });
+  });
+
   it("normalizes native SOL quote amounts from lamports", () => {
     const result = normalizeHeliusTransaction({
       ...base,
