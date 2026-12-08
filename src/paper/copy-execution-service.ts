@@ -44,6 +44,8 @@ export async function executePaperCopyPlan(
   if(!input.riskSnapshot||!input.riskLimits||input.globalStopEngaged===undefined)throw new Error("Portfolio risk snapshot, limits and global stop state are required before a paper buy");
   const risk=evaluatePaperBuyRisk(input.riskSnapshot,input.riskLimits,input.globalStopEngaged);
   if(!risk.allowed)return {status:"skipped",reason:risk.reasons.join(",")};
+  const safety=await tokenSafety.evaluate(input.tokenMint);
+  if(!safety.eligible)return {status:"skipped",reason:"token_safety_blocked: "+safety.reasons.join(",")};
   const slippageFactor=1+config.simulatedSlippageBps/10_000;
   const cashCapacity=Math.max(0,(input.riskSnapshot.cashQuote-input.riskLimits.minimumOperatingReserveQuote-config.fixedFeeQuote)/(slippageFactor*(1+config.feeBps/10_000)));
   amount=Math.min(amount,risk.maximumAdditionalNotionalQuote/slippageFactor,cashCapacity);
