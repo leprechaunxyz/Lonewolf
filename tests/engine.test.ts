@@ -13,7 +13,7 @@ vi.mock("../src/paper/event-time-source-equity-service.js",()=>({BirdeyeEventTim
 vi.mock("../src/paper/signal-processor.js",()=>({processPaperCopySignals:mocks.processSignals}));
 vi.mock("../src/paper/risk-snapshot-service.js",()=>({refreshPaperPortfolioRiskSnapshot:mocks.markPortfolio}));
 import {LoneWolfEngine} from "../src/worker/engine.js";
-function harness(mode:"observe"|"paper"="observe",options:{active?:boolean;helius?:string;birdeye?:string;jupiter?:string;modeLookupFailsOnSecond?:boolean}={}){
+function harness(mode:"observe"|"paper"="observe",options:{active?:boolean;helius?:string;birdeye?:string;jupiter?:string;modeLookupFailsOnSecond?:boolean;pendingPaperRetries?:number;retryCountLookupFails?:boolean}={}){
  const values=new Map<string,unknown>([["active",options.active??true]]);
  const alarms:number[]=[];
  const storage={
@@ -26,7 +26,7 @@ function harness(mode:"observe"|"paper"="observe",options:{active?:boolean;heliu
  let modeReads=0;
  const db={prepare:(sql:string)=>({
   bind(){return this},
-  async first(){if(sql.includes("risk_configuration")){modeReads++;if(options.modeLookupFailsOnSecond&&modeReads===2)throw new Error("D1 mode lookup failed");return {value:mode,enabled:1};}return null},
+  async first(){if(sql.includes("risk_configuration")){modeReads++;if(options.modeLookupFailsOnSecond&&modeReads===2)throw new Error("D1 mode lookup failed");return {value:mode,enabled:1};}if(sql.includes("paper_signal_attempts")){if(options.retryCountLookupFails)throw new Error("D1 retry count unavailable");return {count:options.pendingPaperRetries??0};}return null},
   async all(){return {results:[]}},
   async run(){return {meta:{changes:1}}}
  })};
@@ -190,6 +190,20 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(values.get("lastPaperSignalError")).toBeUndefined();
   expect(alarms[0]).toBeGreaterThan(Date.now()+59_000);
   expect(alarms[0]).toBeLessThan(Date.now()+61_000);
+ });
+ it("keeps readiness blocked while durable source-signal retries remain pending",async()=>{
+  mocks.processSignals.mockResolvedValue({enabled:true,scanned:1,filled:0,skipped:0,retried:1,errors:[{eventId:"event-1",error:"Birdeye timeout"}]});
+  const {engine,values}=harness("paper",{pendingPaperRetries:2});
+  await engine.alarm();
+  expect(values.get("lastPaperSignalError")).toContain("2 source signal(s) remain in retry backoff");
+  expect(values.get("lastPaperSignalError")).toContain("Birdeye timeout");
+  expect(values.get("lastPaperSignalRun")).toMatchObject({retried:1});
+ });
+ it("clears the paper retry blocker only after no durable retries remain",async()=>{
+  const {engine,values}=harness("paper",{pendingPaperRetries:0});
+  values.set("lastPaperSignalError","1 source signal(s) remain in retry backoff");
+  await engine.alarm();
+  expect(values.get("lastPaperSignalError")).toBeUndefined();
  });
  it("records paper processor errors and keeps the safe polling loop alive",async()=>{
   mocks.processSignals.mockRejectedValue(new Error("D1 temporarily unavailable"));
