@@ -39,7 +39,7 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
   Number.isFinite(thresholds.minimumNetProfitQuote)&&thresholds.minimumNetProfitQuote>=0&&
   Number.isFinite(thresholds.minimumWinRate)&&thresholds.minimumWinRate>=0&&thresholds.minimumWinRate<=1&&
   Number.isFinite(thresholds.minimumProfitFactor)&&thresholds.minimumProfitFactor>=0&&
-  Number.isFinite(thresholds.maximumDrawdownFraction)&&thresholds.maximumDrawdownFraction>0&&thresholds.maximumDrawdownFraction<=1;
+  Number.isFinite(thresholds.maximumDrawdownFraction)&&thresholds.maximumDrawdownFraction>=0&&thresholds.maximumDrawdownFraction<=1;
  const result:CandidateRefreshResult={scored:0,qualified:0,unqualified:0,unscored:0,quoteMint};
  for(const address of addresses){
   await db.prepare("INSERT OR IGNORE INTO trader_profiles(address,status) VALUES(?,'candidate')").bind(address).run();
