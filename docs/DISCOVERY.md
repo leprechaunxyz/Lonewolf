@@ -32,7 +32,7 @@ Helius documents Parsed Events Scan pricing as 10 credits per request plus 1 cre
 
 - `POST /api/discovery/scan` — authenticated, read-only manual program scans. Requires `HELIUS_API_KEY`.
 - `GET /api/engine/status` — includes the last scheduled discovery result and any isolated discovery error.
-- `GET /api/discovery/wallets` — aggregated wallet evidence ranked by observed swap count.
+- `GET /api/discovery/wallets` — aggregated wallet evidence ranked by observed swap count, then distinct active days and recency. Each row includes program diversity, unique swap signatures, distinct UTC active days, swaps observed in the last 24 hours, first/last observation, and whether the wallet is already monitored. These are activity-quality indicators, not proof of profitability or identity.
 
 No discovered address becomes a followed trader by this operation. The separate watchlist backfill and five-day performance qualification pipeline remains responsible for reconstructing and evaluating candidates.
 
