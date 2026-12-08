@@ -1,6 +1,6 @@
 # Portfolio equity valuation
 
-The authenticated `POST /api/portfolio/equity` endpoint returns a current owner-inventory valuation in the configured `base_quote_mint`.
+The authenticated `POST /api/portfolio/snapshot` endpoint (also available as `POST /api/portfolio/equity`) returns and persists a current owner-inventory valuation in the configured `base_quote_mint`. The dashboard exposes a manual snapshot action for active watchlist wallets.
 
 Request body:
 
@@ -12,7 +12,7 @@ The endpoint reads current fungible balances and native SOL through the read-onl
 
 ## Fail-closed behavior
 
-- Every page of the DAS owner inventory is fetched (up to the explicit safety cap); a reported total mismatch, duplicate/excess page, or incomplete pagination rejects the valuation.
+- Every page of the DAS owner inventory is fetched, up to a hard cap of 10 pages (10,000 assets). A reported total mismatch, duplicate/excess page, or incomplete pagination rejects the valuation.
 - Missing or invalid token balances, unsupported non-fungible assets, missing prices, and an unpriced base quote reject the valuation.
 - No partial equity total is returned as complete.
 - The response is a point-in-time spot valuation, not historical event-time valuation. It must not be used to rewrite historical trader PnL.
