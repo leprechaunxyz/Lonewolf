@@ -22,7 +22,8 @@ describe("trader scoring", () => {
   });
   it("rejects malformed performance metrics instead of rewarding them",()=>{
     expect(()=>scoreTraderCandidate({...performance,maxDrawdownFraction:Number.NaN},weights,targets)).toThrow(/maxDrawdownFraction must be finite/);
-    expect(()=>scoreTraderCandidate({...performance,maxDrawdownFraction:-0.1},weights,targets)).toThrow(/between 0 and 1/);
+    expect(()=>scoreTraderCandidate({...performance,maxDrawdownFraction:-0.1},weights,targets)).toThrow(/must be non-negative/);
+    expect(scoreTraderCandidate({...performance,maxDrawdownFraction:1.5},weights,targets).components.drawdown).toBe(0);
     expect(()=>scoreTraderCandidate({...performance,winRate:1.2},weights,targets)).toThrow(/winRate must be between 0 and 1/);
     expect(()=>scoreTraderCandidate({...performance,completedTrades:1.5},weights,targets)).toThrow(/completedTrades must be a non-negative safe integer/);
     expect(()=>scoreTraderCandidate(performance,weights,{...targets,maximumDrawdownFraction:1.2})).toThrow(/Scoring targets/);
