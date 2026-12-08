@@ -10,7 +10,7 @@ const nowSeconds=1_700_000_200;
 function event(side:"buy"|"sell"="buy"):WalletActivityEvent{
  return {eventId:"signature:0",signature:"signature",slot:100,eventIndex:0,blockTime:1_700_000_100,walletAddress:"trader",classification:"swap_trade",tokenMint:"TOKEN",side,tokenAmount:2,quoteMint:"USDC",quoteAmount:100,feeQuoteAmount:0};
 }
-function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any}={}){
+function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any;traderStatus?:string;qualificationStatus?:string|null}={}){
  const calls:Array<{sql:string;args:unknown[]}>=[];
  const row=options.event??event();
  const db={prepare:(sql:string)=>{
@@ -30,7 +30,7 @@ function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;
     return null;
    },
    async all<T>(){
-    if(sql.includes("FROM ingestion_events"))return {results:[{event_id:row.eventId,wallet_address:row.walletAddress,slot:row.slot,event_index:row.eventIndex,payload_json:JSON.stringify(row),trader_status:row.side==="sell"?"disqualified":"following",qualification_status:row.side==="sell"?null:"qualified"}] as T[]};
+    if(sql.includes("FROM ingestion_events"))return {results:[{event_id:row.eventId,wallet_address:row.walletAddress,slot:row.slot,event_index:row.eventIndex,payload_json:JSON.stringify(row),trader_status:options.traderStatus??(row.side==="sell"?"disqualified":"following"),qualification_status:options.qualificationStatus??(row.side==="sell"?null:"qualified")}] as T[]};
     if(sql.includes("FROM trade_ledger WHERE trader_address"))return {results:(options.sourceRows??[{side:"buy",quantity:10}]) as T[]};
     return {results:[] as T[]};
    },
@@ -116,5 +116,13 @@ describe("paper source signal processor",()=>{
   expect(result.errors[0]?.error).toContain("invalid or inconsistent");
   expect(memory.calls.some(c=>c.sql.includes("INSERT INTO paper_signal_attempts")&&c.args[2]==="skipped")).toBe(true);
   expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(true);
+ });
+
+ it("continues mirroring risk-reducing exits after a trader is rejected",async()=>{
+  const memory=database({event:event("sell"),traderStatus:"rejected"});
+  const result=await processPaperCopySignals({db:memory.db,context:context(),sourceEquity,nowMs:nowSeconds*1000});
+  expect(result.filled).toBe(1);
+  expect(mocks.executeCopy).toHaveBeenCalledOnce();
+  expect(mocks.executeCopy.mock.calls[0]![3].plan).toMatchObject({action:"sell"});
  });
 });
