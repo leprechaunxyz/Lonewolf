@@ -1,5 +1,5 @@
-import { PaperExecutor, type PaperFill, type PaperOrderRequest, type PaperReplayRecord } from "../paper/paper-executor.js";
-import { D1PaperStore, type PaperD1Database } from "../storage/d1-paper-store.js";
+import { PaperExecutor, type PaperFill, type PaperOrderRequest } from "../paper/paper-executor.js";
+import { D1PaperStore, type PaperD1Database, type PaperReplayRecord } from "../storage/d1-paper-store.js";
 
 export interface PaperRuntime {
  executor:PaperExecutor;
