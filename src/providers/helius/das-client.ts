@@ -31,6 +31,6 @@ export class HeliusDasClient {
    if(page===this.maxPages)throw new Error("Wallet asset inventory exceeds the configured pagination safety cap");
   }
   if(total!==undefined&&items.length!==total)throw new Error("Helius DAS pagination ended before the reported total");
-  return {items,total,nativeBalance};
+  return {items,...(total!==undefined?{total}:{}),...(nativeBalance!==undefined?{nativeBalance}:{})};
  }
 }
