@@ -28,6 +28,11 @@ describe("trader scoring", () => {
     expect(()=>scoreTraderCandidate(performance,weights,{...targets,maximumDrawdownFraction:1.2})).toThrow(/Scoring targets/);
     expect(()=>scoreTraderCandidate({...performance,wins:14},weights,targets)).toThrow(/winRate does not reconcile/);
     expect(()=>scoreTraderCandidate({...performance,profitFactor:null,losses:5},weights,targets)).toThrow(/null profitFactor/);
+    expect(()=>scoreTraderCandidate({...performance,feesQuote:Number.NaN},weights,targets)).toThrow(/feesQuote must be finite/);
+    expect(()=>scoreTraderCandidate({...performance,feesQuote:-1},weights,targets)).toThrow(/feesQuote must be non-negative/);
+    expect(()=>scoreTraderCandidate({...performance,maxDrawdownQuote:-1},weights,targets)).toThrow(/maxDrawdownQuote must be non-negative/);
+    expect(()=>scoreTraderCandidate({...performance,grossPnlQuote:100,netPnlQuote:110},weights,targets)).toThrow(/cannot exceed grossPnlQuote/);
+    expect(()=>scoreTraderCandidate({...performance,consecutiveLosses:6},weights,targets)).toThrow(/cannot exceed losses/);
   });
   it("ranks by score with deterministic address tie-break", () => {
     const a = scoreTraderCandidate(performance, weights, targets);
