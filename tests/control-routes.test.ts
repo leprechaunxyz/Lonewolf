@@ -1,7 +1,7 @@
 import {describe,expect,it,vi} from "vitest";
 import worker from "../src/worker/index.js";
 
-function environment(){
+function environment(options:{batchFails?:boolean}={}){
  const writes:string[]=[];
  const db={prepare:(sql:string)=>{
   const statement:any={
@@ -13,6 +13,7 @@ function environment(){
   return statement;
  }};
  const engineFetch=vi.fn(async()=>new Response(JSON.stringify({ok:true,message:"scheduled"}),{status:200,headers:{"content-type":"application/json"}}));
+ db.batch=vi.fn(async(statements:any[])=>{if(options.batchFails)throw new Error("D1 batch unavailable");for(const statement of statements)await statement.run();return [];});
  const env={DB:db,ADMIN_TOKEN:"test-admin-token",ENGINE:{idFromName:vi.fn(()=> "primary"),get:vi.fn(()=>({fetch:engineFetch}))}};
  return {env,writes,engineFetch};
 }
@@ -55,6 +56,13 @@ describe("global stop operator routes",()=>{
   expect(result).toMatchObject({ok:true,engineWake:{ok:true}});
   expect(writes.some(sql=>sql.includes("trading_paused','1'"))).toBe(true);
   expect(engineFetch).toHaveBeenCalledOnce();
+ });
+ it("does not change the global stop if the atomic state-and-audit batch fails",async()=>{
+  const {env,writes,engineFetch}=environment({batchFails:true});
+  const response=await call(env,"/api/control/resume",{confirmation:"RESUME LONE WOLF"});
+  expect(response.status).toBe(500);
+  expect(writes).toEqual([]);
+  expect(engineFetch).not.toHaveBeenCalled();
  });
  it("requires the explicit resume phrase before clearing the stop",async()=>{
   const {env,writes,engineFetch}=environment();
