@@ -40,10 +40,16 @@ export function scoreTraderCandidate(
   if (Math.abs(weightTotal - 1) > 1e-9) throw new RangeError("Scoring weights must sum to 1");
   if (!Number.isFinite(targets.targetReturnFraction) || targets.targetReturnFraction <= 0 ||
       !Number.isFinite(targets.targetProfitFactor) || targets.targetProfitFactor <= 0 ||
-      !Number.isFinite(targets.maximumDrawdownFraction) || targets.maximumDrawdownFraction <= 0 ||
-      !Number.isInteger(targets.minimumTradeSample) || targets.minimumTradeSample < 1) {
+      !Number.isFinite(targets.maximumDrawdownFraction) || targets.maximumDrawdownFraction <= 0 || targets.maximumDrawdownFraction > 1 ||
+      !Number.isSafeInteger(targets.minimumTradeSample) || targets.minimumTradeSample < 1) {
     throw new RangeError("Scoring targets must be positive and valid");
   }
+  const metrics={averageReturnFraction:performance.averageReturnFraction,winRate:performance.winRate,maxDrawdownFraction:performance.maxDrawdownFraction,completedTrades:performance.completedTrades};
+  for(const [key,value] of Object.entries(metrics))if(!Number.isFinite(value))throw new RangeError("Performance metric "+key+" must be finite");
+  if(performance.winRate<0||performance.winRate>1)throw new RangeError("Performance winRate must be between 0 and 1");
+  if(performance.maxDrawdownFraction<0||performance.maxDrawdownFraction>1)throw new RangeError("Performance maxDrawdownFraction must be between 0 and 1");
+  if(!Number.isSafeInteger(performance.completedTrades)||performance.completedTrades<0)throw new RangeError("Performance completedTrades must be a non-negative safe integer");
+  if(performance.profitFactor!==null&&(!Number.isFinite(performance.profitFactor)||performance.profitFactor<0))throw new RangeError("Performance profitFactor must be null or finite and non-negative");
 
   const components = {
     return: clamp(performance.averageReturnFraction / targets.targetReturnFraction),
