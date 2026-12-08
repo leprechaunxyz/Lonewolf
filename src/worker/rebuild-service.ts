@@ -66,7 +66,6 @@ export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildP
       const fee=event.feeQuoteAmount??0;
       cycle.netPnlQuote+=realizedPnlQuote??0;
       cycle.feesQuote+=fee;
-      cycle.entryNotionalQuote+=event.quoteAmount!-fee-(realizedPnlQuote??0);
       const current=afterSnapshot.positions.find(position=>position.tokenMint===event.tokenMint&&position.quoteMint===event.quoteMint);
       if(!current||current.quantity<=1e-12){
        const list=completedByQuote.get(event.quoteMint!)??[];
