@@ -46,9 +46,14 @@ describe("paper risk snapshot service",()=>{
  it("fails closed when trader-attributed cost basis differs from durable fills",async()=>{
   const mismatched:PaperReplayRecord={...fillRecord,fill:{...fillRecord.fill,fee_quote:0.2}};
   const rt=makeRuntime([mismatched]);
-  await expect(buildPaperRiskSnapshot(rt,database(null),provider(),{traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000,simulatedSlippageBps:0,feeBps:0,fixedFeeQuote:0,maxPriceImpactFraction:0.05},1010)).rejects.toThrow("trader-attributed inventory or cost basis");
+  await expect(buildPaperRiskSnapshot(rt,database(null),provider(),{traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000,simulatedSlippageBps:0,feeBps:0,fixedFeeQuote:0,maxPriceImpactFraction:0.05},1010)).rejects.toThrow("deterministic request replay");
  });
 
+ it("detects altered fill notional and fee values even when their sum preserves cost basis",async()=>{
+  const tampered:PaperReplayRecord={...fillRecord,fill:{...fillRecord.fill,notional_quote:3.9,fee_quote:0.2}};
+  const rt=makeRuntime([tampered]);
+  await expect(buildPaperRiskSnapshot(rt,database(null),provider(),{traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000,simulatedSlippageBps:0,feeBps:0,fixedFeeQuote:0,maxPriceImpactFraction:0.05},1010)).rejects.toThrow("deterministic request replay");
+ });
  it("marks equity at net liquidation value after configured slippage and fees",async()=>{
   const rt=makeRuntime([fillRecord]);
   const today=new Date(1010).toISOString().slice(0,10);
