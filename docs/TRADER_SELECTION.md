@@ -23,3 +23,11 @@ Scoring is a separate, explainable weighted model. All five weights and normaliz
 
 ## Data requirements
 Only completed trades with trustworthy cost basis and realized net PnL qualify. Candidate qualification also requires a fresh performance snapshot (no older than 15 minutes) and a complete lifetime risk-state record; stale or incomplete data demotes a currently followed profile to candidate and blocks new exposure. The upstream reconstruction process must handle partial fills, multi-hop swaps, quote-asset normalization, fees, token decimals, failed transactions, and incomplete history. If the provider cannot establish a complete trade, it must be excluded or marked uncertain rather than counted as a win.
+
+## Discovery, monitoring, and following lifecycle
+
+Wallet discovery, monitoring, qualification, and following are separate states. A program scan records swap-program wallet/signature evidence only; discovered addresses are not automatically trusted or copied. An operator adds a discovered wallet to the watchlist before historical and incremental Helius ingestion. Position reconstruction then excludes transfers, LP actions, ambiguous swaps, oversells, and incomplete provider history from trusted performance.
+
+After each completed ingestion/rebuild/candidate-refresh cycle, the background engine rebalances the following set. The selector reads enabled `max_active_traders` and `base_quote_mint`; if either is unset, it makes no changes rather than inventing a cap. Only fresh, fully reconstructed, risk-eligible candidates with `qualification_status='qualified'` can be selected. The highest score wins; ties resolve by net PnL, completed sample, then wallet address. Previously followed traders who no longer qualify or fall outside the cap are demoted to candidate, which stops new copy exposure but does not liquidate existing positions.
+
+`following` means eligible for a future copy signal; it does not mean an order was placed. Paper quote/execution components are not yet connected to the unattended engine. Live execution remains unavailable.
