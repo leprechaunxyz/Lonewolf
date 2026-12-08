@@ -23,7 +23,7 @@ function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;
     if(sql.includes("FROM paper_runtime_baseline"))return {started_at:1_700_000_000} as T;
     if(sql.includes("FROM paper_signal_attempts"))return (options.attempt??null) as T|null;
     if(sql.includes("FROM paper_fills"))return (options.fillExists??null) as T|null;
-    if(sql.includes("FROM trader_risk_state"))return {history_complete:1,disqualified:row.side==="sell"?1:0} as T;
+    if(sql.includes("FROM trader_base_quote_risk_state"))return {history_complete:1,disqualified:row.side==="sell"?1:0} as T;
     if(sql.includes("FROM wallet_history_integrity"))return null;
     if(sql.includes("FROM position_integrity"))return null;
     if(sql.includes("SELECT trade_id FROM trade_ledger"))return {trade_id:row.eventId} as T;
