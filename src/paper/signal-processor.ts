@@ -48,6 +48,7 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    const riskState=await db.prepare("SELECT history_complete,disqualified FROM trader_risk_state WHERE wallet_address=? AND quote_mint=?")
     .bind(row.wallet_address,event.quoteMint).first<RiskStateRow>();
    if(!riskState||riskState.history_complete!==1){await retry(db,row.event_id,attempt,"source_trader_risk_history_incomplete",nowSeconds);result.retried++;continue;}
+   if(event.side==="buy"&&globalStopEngaged){await skip(db,row.event_id,attempt,"global_stop_engaged");result.skipped++;continue;}
    const walletIntegrity=await db.prepare("SELECT reason FROM wallet_history_integrity WHERE wallet_address=? AND status='incomplete'")
     .bind(row.wallet_address).first<{reason:string}>();
    if(walletIntegrity){await skip(db,row.event_id,attempt,"source_wallet_history_incomplete:"+walletIntegrity.reason);result.skipped++;continue;}
