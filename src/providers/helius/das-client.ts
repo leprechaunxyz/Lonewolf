@@ -14,7 +14,7 @@ export class HeliusDasClient {
   for(let page=1;page<=this.maxPages;page++){
    const response=await this.fetchImpl("https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(this.options.apiKey),{
     method:"POST",headers:{"content-type":"application/json"},
-    body:JSON.stringify({jsonrpc:"2.0",id:"lonewolf-assets-"+page,method:"getAssetsByOwner",params:{ownerAddress,page,limit:1000,displayOptions:{showFungible:true,showNativeBalance:true}}})
+    body:JSON.stringify({jsonrpc:"2.0",id:"lonewolf-assets-"+page,method:"getAssetsByOwner",params:{ownerAddress,page,limit:1000,displayOptions:{showFungible:true,showNativeBalance:page===1}}})
    });
    if(!response.ok)throw new Error("Helius DAS returned HTTP "+response.status);
    const payload=await response.json() as {error?:{message?:string};result?:HeliusDasOwnerAssets};
@@ -25,12 +25,12 @@ export class HeliusDasClient {
     total=payload.result.total;
    }
    nativeBalance=payload.result.nativeBalance??nativeBalance;
-   for(const asset of payload.result.items){if(seen.has(asset.id))throw new Error("Helius DAS returned a duplicate asset across pages");seen.add(asset.id);items.push(asset);}
+   for(const asset of payload.result.items){if(seen.has(asset.id))throw new Error("Helius DAS returned duplicate or excess assets");seen.add(asset.id);items.push(asset);if(total!==undefined&&items.length>total)throw new Error("Helius DAS returned duplicate or excess assets");}
    if(total!==undefined&&items.length>=total)break;
    if(payload.result.items.length<1000)break;
    if(page===this.maxPages)throw new Error("Wallet asset inventory exceeds the configured pagination safety cap");
   }
-  if(total!==undefined&&items.length!==total)throw new Error("Helius DAS asset inventory is incomplete");
+  if(total!==undefined&&items.length!==total)throw new Error("Helius DAS pagination ended before the reported total");
   return {items,total,nativeBalance};
  }
 }
