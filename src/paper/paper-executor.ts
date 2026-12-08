@@ -43,6 +43,7 @@ export interface PaperPortfolioSnapshot {
 export class PaperExecutor {
   private readonly cash = new Map<string, number>();
   private readonly positions = new Map<string, PaperPosition>();
+  private readonly traderPositions = new Map<string, PaperPosition>();
   private readonly realized = new Map<string, number>();
   private readonly fills = new Map<string, PaperFill>();
   private readonly requestFingerprints = new Map<string, string>();
@@ -54,9 +55,10 @@ export class PaperExecutor {
     }
   }
 
-  execute(request: PaperOrderRequest): PaperFill {
+  execute(request: PaperOrderRequest, traderAddress = "default"): PaperFill {
+    if(!traderAddress.trim())throw new Error("Paper trader address is required");
     const prior = this.fills.get(request.idempotencyKey);
-    const fingerprint = JSON.stringify(request);
+    const fingerprint = traderAddress + "|" + JSON.stringify(request);
     if (prior) {
       if (this.requestFingerprints.get(request.idempotencyKey) !== fingerprint) {
         throw new Error("Idempotency key was reused with a different order request");
@@ -74,7 +76,12 @@ export class PaperExecutor {
     if (executionPriceQuote <= 0) throw new RangeError("Simulated execution price must be positive");
     const notionalQuote = request.tokenQuantity * executionPriceQuote;
     const key = request.tokenMint + ":" + request.quoteMint;
-    const current = this.positions.get(key) ?? {
+    const traderKey = traderAddress + "|" + key;
+    const current = this.traderPositions.get(traderKey) ?? {
+      tokenMint: request.tokenMint, quoteMint: request.quoteMint,
+      quantity: 0, costBasisQuote: 0, averageCostQuote: 0
+    };
+    const aggregate = this.positions.get(key) ?? {
       tokenMint: request.tokenMint, quoteMint: request.quoteMint,
       quantity: 0, costBasisQuote: 0, averageCostQuote: 0
     };
@@ -85,21 +92,24 @@ export class PaperExecutor {
       const available = this.cash.get(request.quoteMint) ?? 0;
       if (required > available + 1e-12) throw new Error("Insufficient paper cash balance");
       this.cash.set(request.quoteMint, available - required);
-      const costBasisQuote = current.costBasisQuote + required;
-      const quantity = current.quantity + request.tokenQuantity;
-      this.positions.set(key, {
-        ...current, quantity, costBasisQuote, averageCostQuote: costBasisQuote / quantity
-      });
+      const traderCostBasis = current.costBasisQuote + required;
+      const traderQuantity = current.quantity + request.tokenQuantity;
+      this.traderPositions.set(traderKey,{...current,quantity:traderQuantity,costBasisQuote:traderCostBasis,averageCostQuote:traderCostBasis/traderQuantity});
+      const aggregateCostBasis = aggregate.costBasisQuote + required;
+      const aggregateQuantity = aggregate.quantity + request.tokenQuantity;
+      this.positions.set(key,{...aggregate,quantity:aggregateQuantity,costBasisQuote:aggregateCostBasis,averageCostQuote:aggregateCostBasis/aggregateQuantity});
     } else {
       if (request.tokenQuantity > current.quantity + 1e-12) throw new Error("Paper sell exceeds open position");
       if (notionalQuote < request.feeQuote) throw new Error("Paper sell fees exceed gross proceeds");
       const releasedCost = current.averageCostQuote * request.tokenQuantity;
       realizedPnlQuote = notionalQuote - request.feeQuote - releasedCost;
-      const quantity = Math.max(0, current.quantity - request.tokenQuantity);
-      const costBasisQuote = quantity * current.averageCostQuote;
-      this.positions.set(key, {
-        ...current, quantity, costBasisQuote, averageCostQuote: quantity > 0 ? current.averageCostQuote : 0
-      });
+      const traderQuantity = Math.max(0, current.quantity - request.tokenQuantity);
+      const traderCostBasis = Math.max(0,current.costBasisQuote-releasedCost);
+      this.traderPositions.set(traderKey,{...current,quantity:traderQuantity,costBasisQuote:traderCostBasis,averageCostQuote:traderQuantity>0?traderCostBasis/traderQuantity:0});
+      const aggregateQuantity = Math.max(0,aggregate.quantity-request.tokenQuantity);
+      const aggregateCostBasis = Math.max(0,aggregate.costBasisQuote-releasedCost);
+      if(aggregateQuantity<=1e-12&&aggregateCostBasis>1e-8)throw new Error("Aggregate paper cost basis does not reconcile after trader sell");
+      this.positions.set(key,{...aggregate,quantity:aggregateQuantity,costBasisQuote:aggregateQuantity>0?aggregateCostBasis:0,averageCostQuote:aggregateQuantity>0?aggregateCostBasis/aggregateQuantity:0});
       this.cash.set(request.quoteMint, (this.cash.get(request.quoteMint) ?? 0) + notionalQuote - request.feeQuote);
       this.realized.set(request.quoteMint, (this.realized.get(request.quoteMint) ?? 0) + realizedPnlQuote);
     }
