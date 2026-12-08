@@ -316,8 +316,18 @@ export default {
         if(status!=="active"&&status!=="paused"&&status!=="rejected")return json({error:"status must be active, paused, or rejected"},400);
         const existing=await env.DB.prepare("SELECT wallet_address FROM wallet_watchlist WHERE wallet_address=?").bind(walletAddress).first();
         if(!existing)return json({error:"Wallet is not in the watchlist"},404);
-        await env.DB.prepare("UPDATE wallet_watchlist SET status=?,updated_at=datetime('now') WHERE wallet_address=?").bind(status,walletAddress).run();
-        await audit(env.DB,"operator","WALLET_WATCHLIST_STATUS_UPDATED",{walletAddress,status});
+        let auditWarning:string|undefined;
+        if(status==="active"){
+          const transactionalDb=env.DB as typeof env.DB & {batch:(statements:Array<ReturnType<typeof env.DB.prepare>>)=>Promise<unknown[]>};
+          await transactionalDb.batch([
+            env.DB.prepare("UPDATE wallet_watchlist SET status=?,updated_at=datetime('now') WHERE wallet_address=?").bind(status,walletAddress),
+            env.DB.prepare("INSERT INTO audit_log(actor,action,details_json) VALUES(?,?,?)").bind("operator","WALLET_WATCHLIST_STATUS_UPDATED",JSON.stringify({walletAddress,status}))
+          ]);
+        }else{
+          await env.DB.prepare("UPDATE wallet_watchlist SET status=?,updated_at=datetime('now') WHERE wallet_address=?").bind(status,walletAddress).run();
+          try{await audit(env.DB,"operator","WALLET_WATCHLIST_STATUS_UPDATED",{walletAddress,status});}
+          catch(error){auditWarning=error instanceof Error?error.message:"Audit logging failed";}
+        }
         let engineWake:unknown=null;
         try{
           const id=env.ENGINE.idFromName("primary");
@@ -326,7 +336,7 @@ export default {
         }catch(error){
           engineWake={ok:false,error:error instanceof Error?error.message:"Engine wake request failed"};
         }
-        return json({ok:true,walletAddress,status,engineWake});
+        return json({ok:true,walletAddress,status,engineWake,...(auditWarning?{auditWarning}:{})});
       }
       if (request.method === "GET" && url.pathname === "/api/traders") {
         const result = await env.DB.prepare("SELECT address,status,score,rolling_net_pnl,win_rate,completed_trades,consecutive_losses,disqualification_reason,qualification_status,qualification_reason,quote_mint,updated_at FROM trader_profiles ORDER BY CASE status WHEN 'following' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END, score DESC LIMIT 200").all();
