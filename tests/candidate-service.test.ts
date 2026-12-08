@@ -1,0 +1,42 @@
+import {describe,expect,it} from "vitest";
+import {refreshCandidateProfiles} from "../src/worker/candidate-service.js";
+import type {D1QueryBinding} from "../src/worker/helius-service.js";
+
+const quote="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const settings=[
+ ["base_quote_mint",quote],["scoring_weight_return","0.2"],["scoring_weight_win_rate","0.2"],
+ ["scoring_weight_profit_factor","0.2"],["scoring_weight_drawdown","0.2"],["scoring_weight_sample_reliability","0.2"],
+ ["target_return_fraction","0.1"],["target_profit_factor","2"],["target_maximum_drawdown_fraction","0.2"],
+ ["minimum_trade_sample","5"],["minimum_completed_trades","5"],["minimum_net_profit_quote","0"],
+ ["minimum_win_rate","0.6"],["minimum_profit_factor","1.2"],["maximum_drawdown_fraction","0.3"]
+].map(([key,value])=>({key,value}));
+
+function makeDb(configured=true){
+ const writes:Array<{sql:string;values:unknown[]}>=[],performance={wallet_address:"wallet",quote_mint:quote,window_start:1_700_000_000,window_end:1_700_500_000,completed_trades:10,wins:7,losses:3,win_rate:0.7,gross_pnl_quote:15,net_pnl_quote:12,fees_quote:3,profit_factor:2,max_drawdown_quote:2,max_drawdown_fraction:0.1,consecutive_losses:0,average_return_fraction:0.15};
+ const db={prepare:(sql:string)=>{
+  let values:unknown[]=[];const stmt={
+   bind(...args:unknown[]){values=args;return stmt;},
+   async all(){if(sql.includes("wallet_watchlist"))return {results:[{wallet_address:"wallet"}]};if(sql.includes("risk_configuration"))return {results:configured?settings:[]};return {results:[]};},
+   async first(){return configured?performance:null;},
+   async run(){writes.push({sql,values});return {meta:{changes:1}};}
+  };return stmt;
+ }} as unknown as D1QueryBinding;
+ return {db,writes};
+}
+describe("refreshCandidateProfiles",()=>{
+ it("leaves candidates unscored until all operator settings are configured",async()=>{
+  const {db,writes}=makeDb(false);
+  const result=await refreshCandidateProfiles(db);
+  expect(result.unscored).toBe(1);
+  expect(writes.some(w=>w.sql.includes("risk_configuration_incomplete"))).toBe(true);
+ });
+ it("scores and qualifies a wallet against its configured base quote",async()=>{
+  const {db,writes}=makeDb(true);
+  const result=await refreshCandidateProfiles(db);
+  expect(result.scored).toBe(1);
+  expect(result.qualified).toBe(1);
+  const update=writes.find(w=>w.sql.includes("qualification_status=?"));
+  expect(update?.values[5]).toBe("qualified");
+  expect(update?.values[7]).toBe(quote);
+ });
+});
