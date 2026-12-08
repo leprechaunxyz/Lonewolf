@@ -61,7 +61,7 @@ const numericRules: Record<NumericRiskSettingKey, {min:number;max?:number;intege
 
 export function validateRiskSetting(key:string,value:string):{key:RiskSettingKey;value:string}{
   if(key==="mode"){
-    if(value!=="observe") throw new Error("Only observe mode is available until paper execution is connected; live mode is disabled.");
+    if(value!=="observe"&&value!=="paper") throw new Error("Only observe and explicitly configured paper modes are available; live mode is disabled.");
     return {key,value};
   }
   if(booleanKeys.has(key as BooleanRiskSettingKey)){
@@ -81,7 +81,7 @@ export function validateRiskSetting(key:string,value:string):{key:RiskSettingKey
 }
 
 export const RISK_SETTING_DESCRIPTIONS:Record<RiskSettingKey,string>={
-  mode:"Operating mode. Observe only until paper execution is integrated; live remains disabled.",
+  mode:"Operating mode. Observe or explicitly configured paper simulation; live execution remains disabled.",
   base_quote_mint:"Quote mint used for candidate qualification and risk accounting. Other quote assets remain separate.",
   max_active_traders:"Maximum number of source traders allowed in the following set.",
   minimum_completed_trades:"Minimum closed position cycles in the rolling five-day evaluation window.",
