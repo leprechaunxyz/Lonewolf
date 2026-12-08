@@ -3,12 +3,15 @@ import {BirdeyeWalletNetWorthClient} from "../src/providers/birdeye/wallet-net-w
 function response(data:unknown):Response{return {ok:true,status:200,json:async()=>({success:true,data})} as Response;}
 describe("Birdeye hourly wallet net worth",()=>{
  it("returns a UTC hourly USD checkpoint",async()=>{
-  const fetchImpl=vi.fn().mockResolvedValue(response({items:[{value:12.5},{value:7.5}],total:2}));
+  const fetchImpl=vi.fn().mockResolvedValue(response({items:[{value:12.5,price:2,address:"So11111111111111111111111111111111111111112"},{value:7.5,price:1,address:"EPjFWdd5AufqSSqeM2q2u6p9H2fYvR3Hq1G7j5QZ"}],total:2}));
   const client=new BirdeyeWalletNetWorthClient({apiKey:"secret",fetchImpl});
   const now=1_800_000_000,requested=now-1234,checkpoint=Math.floor(requested/3600)*3600;
   const result=await client.getHourlyNetWorthUsd("wallet",requested,now);
   expect(result.totalValueUsd).toBe(20);
   expect(result.assetCount).toBe(2);
+  expect(result.holdingsComplete).toBe(true);
+  expect(result.holdings).toHaveLength(2);
+  expect(result.holdings.find(h=>h.mint==="So11111111111111111111111111111111111111112")?.quantity).toBeCloseTo(6.25);
   expect(result.checkpointAt).toBe(checkpoint);
   const [url,init]=fetchImpl.mock.calls[0]!;
   expect(String(url)).toContain("type=1h");
@@ -40,5 +43,14 @@ describe("Birdeye hourly wallet net worth",()=>{
    ok:true,status:200,json:async()=>({success:false,message:"denied"})
   } as Response)});
   await expect(provider.getHourlyNetWorthUsd("wallet",now-3600,now)).rejects.toThrow("denied");
+ });
+
+ it("marks historical holdings incomplete when a non-zero asset has no verifiable mint or price",async()=>{
+  const client=new BirdeyeWalletNetWorthClient({apiKey:"secret",fetchImpl:vi.fn().mockResolvedValue(response({items:[{value:10,price:2}],total:1}))});
+  const now=1_800_000_000;
+  const result=await client.getHourlyNetWorthUsd("wallet",now-3600,now);
+  expect(result.totalValueUsd).toBe(10);
+  expect(result.holdingsComplete).toBe(false);
+  expect(result.holdings).toHaveLength(0);
  });
 });
