@@ -4,7 +4,7 @@ import type {JupiterPaperQuoteProvider} from "./jupiter-quote-provider.js";
 import type {PaperD1Database,PaperReplayRecord} from "../storage/d1-paper-store.js";
 interface PaperPortfolioStateRow {daily_date:string;daily_start_equity_quote:number;peak_equity_quote:number}
 interface PositionState {quantity:number;costBasisQuote:number;averageCostQuote:number}
-export interface PaperRiskSnapshotRequest {traderAddress:string;tokenMint:string;quoteMint:string;maxQuoteAgeMs:number}
+export interface PaperRiskSnapshotRequest {traderAddress:string;tokenMint:string;quoteMint:string;maxQuoteAgeMs:number;simulatedSlippageBps:number;feeBps:number;fixedFeeQuote:number;maxPriceImpactFraction:number}
 export interface PaperRiskSnapshotResult {snapshot:PaperPortfolioRiskSnapshot;markPrices:Record<string,number>;asOf:number}
 /** Builds portfolio-, token-, trader-, and position-level risk from the durable fill ledger and fresh liquidation-side quotes. */
 export async function buildPaperRiskSnapshot(
