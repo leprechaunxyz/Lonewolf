@@ -49,6 +49,14 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
     .bind(reason,quoteMint,address).run();
    result.unscored++;continue;
   }
+  const checkpoint=await db.prepare("SELECT completed,window_end FROM ingestion_checkpoints WHERE wallet_address=? AND provider='helius' ORDER BY updated_at DESC LIMIT 1")
+   .bind(address).first<{completed:number;window_end:number}>();
+  const checkpointAgeSeconds=checkpoint?Math.floor(Date.now()/1000)-checkpoint.window_end:Infinity;
+  if(!checkpoint||checkpoint.completed!==1||checkpointAgeSeconds>15*60||checkpointAgeSeconds< -60){
+   await db.prepare("UPDATE trader_profiles SET status=CASE WHEN status='following' THEN 'candidate' ELSE status END,qualification_status='unscored',qualification_reason='ingestion_history_incomplete_or_stale',quote_mint=?,updated_at=datetime('now') WHERE address=?")
+    .bind(quoteMint,address).run();
+   result.unscored++;continue;
+  }
   const riskState=await db.prepare("SELECT history_complete,disqualified,disqualification_reasons FROM trader_base_quote_risk_state WHERE wallet_address=? AND base_quote_mint=?")
    .bind(address,quoteMint).first<TraderRiskStateRow>();
   if(!riskState||riskState.history_complete!==1){
