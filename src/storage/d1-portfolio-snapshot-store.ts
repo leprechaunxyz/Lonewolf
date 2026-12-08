@@ -45,7 +45,7 @@ export class D1PortfolioSnapshotStore {
   const row=await this.db.prepare(
    "SELECT wallet_address,quote_mint,snapshot_at,equity_quote,native_sol,holdings_json,valuation_complete FROM trader_portfolio_snapshots WHERE wallet_address=? AND quote_mint=? AND valuation_complete=1 AND snapshot_at<=? ORDER BY snapshot_at DESC LIMIT 1"
   ).bind(walletAddress,quoteMint,Math.floor(at/1000)).first<SnapshotRow>();
-  if(!row||row.snapshot_at*1000>at||at-row.snapshot_at*1000>maxAgeMs)return null;
+  if(!row||row.valuation_complete!==1||row.snapshot_at*1000>at||at-row.snapshot_at*1000>maxAgeMs)return null;
   return decode(row);
  }
 }
