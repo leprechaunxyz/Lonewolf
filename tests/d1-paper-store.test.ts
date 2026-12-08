@@ -14,7 +14,7 @@ const fill: PaperFill = {
 };
 describe("D1PaperStore",()=>{
   it("creates an idempotent planned order and detects key collisions",async()=>{
-    const order={idempotency_key:"order-1",trader_address:"trader",token_mint:"TOKEN",quote_mint:"USDC",side:"buy",requested_quantity:2,status:"planned",rejection_reason:null};
+    const order={idempotency_key:"order-1",trader_address:"trader",token_mint:"TOKEN",quote_mint:"USDC",side:"buy",requested_quantity:2,status:"planned",rejection_reason:null,request_json:JSON.stringify(request)};
     const statement={bind:vi.fn().mockReturnThis(),run:vi.fn().mockResolvedValue({meta:{changes:1}}),first:vi.fn().mockResolvedValue(order)};
     const db={prepare:vi.fn().mockReturnValue(statement)} as unknown as PaperD1Database;
     const store=new D1PaperStore(db);
