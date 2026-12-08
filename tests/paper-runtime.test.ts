@@ -1,5 +1,6 @@
 import {describe,expect,it,vi} from "vitest";
 import {restorePaperRuntime} from "../src/paper/paper-runtime.js";
+import {PaperExecutor} from "../src/paper/paper-executor.js";
 import type {PaperD1Database} from "../src/storage/d1-paper-store.js";
 import type {PaperOrderRequest} from "../src/paper/paper-executor.js";
 
