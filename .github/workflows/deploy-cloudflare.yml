@@ -1,0 +1,40 @@
+name: Deploy Cloudflare Worker source (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_observe_only:
+        description: Confirm production is observe-only with the global stop engaged; this workflow never enables public routing.
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lonewolf-cloudflare-source-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm_observe_only == true }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm audit --audit-level=moderate
+      - run: npm run typecheck
+      - run: npm run build:worker
+      - run: npm test
+      - name: Upload source to the existing Worker without changing bindings or routes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "2ee4edcffeec7bb0bfd5d6d48f36dccf"
+          CLOUDFLARE_D1_DATABASE_ID: "4807a3f1-9a88-4a5b-90bd-b2f1f53c8c1c"
+          CLOUDFLARE_ENGINE_NAMESPACE_ID: "1b5368f4f61241e49432398f498b5386"
+          CLOUDFLARE_WORKER_NAME: "lonewolf-operator"
+        run: node scripts/deploy-cloudflare.mjs
