@@ -22,7 +22,7 @@ Each evidence record is keyed by wallet, program, and transaction signature. Tok
 - Completed scans advance from the previous window end; incomplete scans resume using the stored pagination token.
 - Each manual run defaults to one page and a 2,000-transaction scan budget per program. Both are bounded and can be increased within the API's supported limits.
 - Helius scan summary metrics (scanned, matched, credits charged) and per-program cursors are persisted.
-- The endpoint does not automatically add discovered wallets to the active watchlist or start trading. It stores evidence for later qualification and operator review.
+- The endpoint does not automatically add discovered wallets to the active watchlist or start trading. It stores evidence for later qualification and operator review. The dashboard offers a per-wallet `Monitor` action that adds a selected address to the active watchlist; this starts data backfill only and does not mark the wallet as followed.
 
 Helius documents Parsed Events Scan pricing as 10 credits per request plus 1 credit per 1,000 history transactions scanned. At the default 2,000-transaction budget, the theoretical maximum is approximately 12 credits per program per run (up to 36 across the three seeded programs), subject to the provider's billing rules and actual scanned pages.
 
