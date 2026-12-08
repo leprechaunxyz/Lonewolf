@@ -72,7 +72,7 @@ export class D1PaperStore {
 
   async listFilledOrderRequests():Promise<PaperReplayRecord[]>{
     const result=await this.db.prepare(
-      "SELECT o.request_json,f.idempotency_key,f.token_quantity,f.execution_price_quote,f.notional_quote,f.fee_quote,f.realized_pnl_quote,f.filled_at FROM paper_orders o JOIN paper_fills f ON f.idempotency_key=o.idempotency_key WHERE o.status='filled' ORDER BY f.filled_at,o.idempotency_key"
+      "SELECT o.request_json,f.idempotency_key,f.token_quantity,f.execution_price_quote,f.notional_quote,f.fee_quote,f.realized_pnl_quote,f.filled_at FROM paper_orders o JOIN paper_fills f ON f.idempotency_key=o.idempotency_key ORDER BY f.filled_at,o.idempotency_key"
     ).all<{request_json:string}&PaperFillRecord>();
     return (result.results??[]).map(row=>({
       request:JSON.parse(row.request_json) as PaperOrderRequest,
@@ -85,8 +85,14 @@ export class D1PaperStore {
   }
 
   async rejectOrphanedPlannedOrders():Promise<number>{
+    // A fill row is the durable execution fact. Repair the order status first:
+    // a process may have stopped after inserting the fill but before updating
+    // its parent order. Never cancel or omit a fill-backed order on restart.
+    await this.db.prepare(
+      "UPDATE paper_orders SET status='filled',rejection_reason=NULL,updated_at=datetime('now') WHERE status='planned' AND EXISTS (SELECT 1 FROM paper_fills WHERE paper_fills.idempotency_key=paper_orders.idempotency_key)"
+    ).run();
     const result=await this.db.prepare(
-      "UPDATE paper_orders SET status='cancelled',rejection_reason='restart_reconciliation_cancelled_unfilled_order',updated_at=datetime('now') WHERE status='planned'"
+      "UPDATE paper_orders SET status='cancelled',rejection_reason='restart_reconciliation_cancelled_unfilled_order',updated_at=datetime('now') WHERE status='planned' AND NOT EXISTS (SELECT 1 FROM paper_fills WHERE paper_fills.idempotency_key=paper_orders.idempotency_key)"
     ).run();
     return result.meta?.changes??0;
   }
