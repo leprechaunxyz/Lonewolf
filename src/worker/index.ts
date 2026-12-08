@@ -2,6 +2,7 @@ import { DASHBOARD_HTML } from "./dashboard.js";
 import { runWatchlistBackfill } from "./helius-service.js";
 import { LoneWolfEngine } from "./engine.js";
 import { rebuildWalletPositions } from "./rebuild-service.js";
+import { BirdeyeHistoricalPriceClient } from "../providers/birdeye/historical-price-client.js";
 import { refreshCandidateProfiles } from "./candidate-service.js";
 import { snapshotSourceWallet } from "./portfolio-snapshot-service.js";
 import { snapshotHistoricalPortfolioEquity } from "./historical-equity-service.js";
@@ -173,7 +174,7 @@ export default {
         return json({ items: result.results ?? [] });
       }
       if (request.method === "POST" && url.pathname === "/api/analytics/rebuild") {
-        const result = await rebuildWalletPositions(env.DB);
+        const result = await rebuildWalletPositions(env.DB,undefined,env.BIRDEYE_API_KEY?{historicalPriceProvider:new BirdeyeHistoricalPriceClient({apiKey:env.BIRDEYE_API_KEY})}:{});
         const candidates = await refreshCandidateProfiles(env.DB);
         await audit(env.DB, "operator", "POSITION_REBUILD", {result,candidates});
         return json({ ok: true, result, candidates });
