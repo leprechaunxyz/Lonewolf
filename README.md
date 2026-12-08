@@ -6,7 +6,7 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 
 ## Current build
 
-- Five-day closed-cycle trader performance metrics stored separately by quote asset; the system does not mix SOL, USDC, and USDT PnL without a historical conversion source.
+- Five-day closed-cycle trader performance metrics stored separately by quote asset, plus configurable candidate scoring and qualification against an operator-selected base quote; the system does not mix SOL, USDC, and USDT PnL without a historical conversion source.
 - Explainable weighted trader scoring with caller-supplied weights/targets; no arbitrary ranking defaults.
 - Proportional copy entry sizing and proportional partial/full exit planning.
 - Trader disqualification after three consecutive losing trades or 50% giveback from the profit high-water mark.
