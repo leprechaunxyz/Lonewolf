@@ -26,6 +26,8 @@ describe("trader scoring", () => {
     expect(()=>scoreTraderCandidate({...performance,winRate:1.2},weights,targets)).toThrow(/winRate must be between 0 and 1/);
     expect(()=>scoreTraderCandidate({...performance,completedTrades:1.5},weights,targets)).toThrow(/completedTrades must be a non-negative safe integer/);
     expect(()=>scoreTraderCandidate(performance,weights,{...targets,maximumDrawdownFraction:1.2})).toThrow(/Scoring targets/);
+    expect(()=>scoreTraderCandidate({...performance,wins:14},weights,targets)).toThrow(/winRate does not reconcile/);
+    expect(()=>scoreTraderCandidate({...performance,profitFactor:null,losses:5},weights,targets)).toThrow(/null profitFactor/);
   });
   it("ranks by score with deterministic address tie-break", () => {
     const a = scoreTraderCandidate(performance, weights, targets);
