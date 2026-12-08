@@ -42,7 +42,11 @@ export async function loadPaperRuntimeConfiguration(db:PaperD1Database):Promise<
   throw new Error("Stored paper execution configuration failed validation");
  }
  const riskLimits:PaperPortfolioRiskLimits={maxDailyLossQuote:Number(value("max_daily_loss_quote")),maxPortfolioDrawdownFraction:Number(value("max_portfolio_drawdown_fraction")),maxTotalOpenExposureQuote:Number(value("max_total_open_exposure_quote")),maxTokenExposureQuote:Number(value("max_token_exposure_quote")),maxTraderExposureQuote:Number(value("max_trader_exposure_quote")),maxPositionExposureQuote:Number(value("max_position_exposure_quote")),minimumOperatingReserveQuote:Number(value("minimum_operating_reserve_quote"))};
- if(Object.entries(riskLimits).some(([key,number])=>!Number.isFinite(number)||number<0)||riskLimits.maxPortfolioDrawdownFraction>1)throw new Error("Stored paper portfolio risk limits failed validation");
+ if(Object.entries(riskLimits).some(([key,number])=>!Number.isFinite(number)||number<0)||riskLimits.maxPortfolioDrawdownFraction>1||
+  riskLimits.maxDailyLossQuote<=0||riskLimits.maxTotalOpenExposureQuote<=0||riskLimits.maxTokenExposureQuote<=0||
+  riskLimits.maxTraderExposureQuote<=0||riskLimits.maxPositionExposureQuote<=0){
+  throw new Error("Stored paper portfolio risk limits failed validation");
+ }
  const bool=(key:typeof REQUIRED[number]):boolean=>{const raw=value(key);if(raw!=="true"&&raw!=="false")throw new Error("Stored boolean setting "+key+" is invalid");return raw==="true";};
  const tokenSafetyPolicy:PaperTokenSafetyPolicy={
   jupiter:{
