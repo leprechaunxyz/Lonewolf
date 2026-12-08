@@ -19,9 +19,15 @@ interface RebuildPositionResult {
  * Tokens touched by transfers, liquidity, airdrops, ambiguous events, or
  * oversells are marked incomplete and excluded from trusted positions/PnL.
  */
-export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildPositionResult>{
- const rows=(await db.prepare("SELECT payload_json FROM ingestion_events WHERE provider='helius' ORDER BY slot,event_index").all<EventRow>()).results??[];
- const watched=(await db.prepare("SELECT wallet_address FROM wallet_watchlist WHERE status='active'").all<{wallet_address:string}>()).results??[];
+export async function rebuildWalletPositions(db:D1QueryBinding,walletAddresses?:string[]):Promise<RebuildPositionResult>{
+ const watched=walletAddresses?.length
+  ? [...new Set(walletAddresses)].map(wallet_address=>({wallet_address}))
+  : (await db.prepare("SELECT wallet_address FROM wallet_watchlist WHERE status='active'").all<{wallet_address:string}>()).results??[];
+ const targets=watched.map(row=>row.wallet_address);
+ const placeholders=targets.map(()=>"?").join(",");
+ const rows=targets.length
+  ? (await db.prepare("SELECT payload_json FROM ingestion_events WHERE provider='helius' AND wallet_address IN ("+placeholders+") ORDER BY wallet_address,slot,event_index").bind(...targets).all<EventRow>()).results??[]
+  : [];
  const byWallet=new Map<string,WalletActivityEvent[]>();
  for(const row of watched)byWallet.set(row.wallet_address,[]);
  for(const row of rows){
