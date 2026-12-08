@@ -37,7 +37,7 @@ beforeEach(()=>{
  mocks.rebuild.mockResolvedValue({positionsWritten:1});
  mocks.candidates.mockResolvedValue({refreshed:1});
  mocks.following.mockResolvedValue({selected:["wallet"]});
- mocks.createContext.mockResolvedValue({runtime:{},configuration:{quoteMint:"USDC",execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:50,feeBps:10,fixedFeeQuote:0.001,maxPriceImpactFraction:0.05}}});
+ mocks.createContext.mockResolvedValue({runtime:{},quotes:{},configuration:{quoteMint:"USDC",execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:50,feeBps:10,fixedFeeQuote:0.001,maxPriceImpactFraction:0.05}}});
  mocks.sourceEquity.mockReturnValue({resolve:vi.fn()});
  mocks.processSignals.mockResolvedValue({enabled:true,scanned:1,filled:1,skipped:0,retried:0,errors:[]});
  mocks.markPortfolio.mockResolvedValue({snapshot:{equityQuote:500},markPrices:{},asOf:Date.now()});
