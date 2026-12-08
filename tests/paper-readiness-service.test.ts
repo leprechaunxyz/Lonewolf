@@ -62,6 +62,12 @@ describe("paper readiness diagnostics",()=>{
   expect(report.configurationError).toContain("portfolio risk limits failed validation");
   expect(report.blockers).toContain("paper_execution_configuration_invalid");
  });
+ it("treats a disabled paper-mode setting as observe mode",async()=>{
+  const rows=[...settings,{key:"mode",value:"paper",enabled:0}];
+  const report=await evaluatePaperReadiness(database(rows),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
+  expect(report.mode).toBe("observe");
+  expect(report.blockers).toContain("paper_mode_not_enabled");
+ });
  it("reports the explicit blockers without pretending paper mode is ready",async()=>{
   const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
   expect(report.ready).toBe(false);
