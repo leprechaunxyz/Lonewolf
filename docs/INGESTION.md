@@ -13,6 +13,6 @@ Production integration remains incomplete until the Worker securely reads the He
 
 The Cloudflare Worker exposes an authenticated `POST /api/ingestion/backfill` action and a dashboard button. It scans active wallets in bounded batches, stores normalized events with `INSERT OR IGNORE`, and persists page cursors in D1. Each request is capped at 1–10 pages per wallet (dashboard default: 2); incomplete windows resume on the next run.
 
-The deployed normalizer is intentionally stricter than the general parser: it currently accepts trades only when the quote asset is SOL/WSOL and the transaction fee can be accounted for in SOL. USDC/USDT quote swaps are retained as unknown until a reliable SOL-to-quote fee conversion is available. This avoids overstating net PnL by silently dropping network fees.
+The deployed normalizer is intentionally strict. It accepts SOL/WSOL-quoted swaps when the network fee is available in SOL, and can also accept USDC/USDT-quoted swaps when Jupiter Price API v3 supplies both SOL/USD and quote-asset/USD prices for fee conversion. If either price is missing, the transaction remains unknown rather than silently understating network costs. The optional `JUPITER_API_KEY` is a Worker secret; low-rate keyless access may be used for prototyping.
 
 The operator must set `HELIUS_API_KEY` as a Worker secret before using the backfill button. No automatic cron ingestion is enabled yet; scans are manually triggered and remain observe-only.
