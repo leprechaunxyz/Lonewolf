@@ -1,6 +1,7 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { runWatchlistBackfill } from "./helius-service.js";
 import { LoneWolfEngine } from "./engine.js";
+import { rebuildWalletPositions } from "./rebuild-service.js";
 export { LoneWolfEngine };
 
 interface D1Result<T = Record<string, unknown>> {
@@ -59,6 +60,15 @@ export default {
     if (!auth.ok) return json({ error: auth.error }, auth.status);
 
     try {
+      if (request.method === "GET" && url.pathname === "/api/integrity") {
+        const result = await env.DB.prepare("SELECT wallet_address,token_mint,status,reason,updated_at FROM position_integrity ORDER BY updated_at DESC LIMIT 200").all();
+        return json({ items: result.results ?? [] });
+      }
+      if (request.method === "POST" && url.pathname === "/api/analytics/rebuild") {
+        const result = await rebuildWalletPositions(env.DB);
+        await audit(env.DB, "operator", "POSITION_REBUILD", result);
+        return json({ ok: true, result });
+      }
       if (request.method === "GET" && url.pathname === "/api/engine/status") {
         const id = env.ENGINE.idFromName("primary");
         const response = await env.ENGINE.get(id).fetch(new Request("https://engine/status"));
