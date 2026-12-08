@@ -211,7 +211,7 @@ export default {
         });
       }
       if (request.method === "GET" && url.pathname === "/api/discovery/wallets") {
-        const result = await env.DB.prepare("SELECT wallet_address,COUNT(DISTINCT program_id) AS program_count,COUNT(DISTINCT signature) AS swap_count,MIN(block_time) AS first_seen,MAX(block_time) AS last_seen FROM wallet_discovery_evidence GROUP BY wallet_address ORDER BY swap_count DESC,last_seen DESC LIMIT 200").all();
+        const result = await env.DB.prepare("SELECT d.wallet_address,COUNT(DISTINCT d.program_id) AS program_count,COUNT(DISTINCT d.signature) AS swap_count,MIN(d.block_time) AS first_seen,MAX(d.block_time) AS last_seen,MAX(CASE WHEN w.status='active' THEN 1 ELSE 0 END) AS is_monitored FROM wallet_discovery_evidence d LEFT JOIN wallet_watchlist w ON w.wallet_address=d.wallet_address GROUP BY d.wallet_address ORDER BY swap_count DESC,last_seen DESC LIMIT 200").all();
         return json({items:result.results??[]});
       }
       if (request.method === "POST" && url.pathname === "/api/discovery/scan") {
