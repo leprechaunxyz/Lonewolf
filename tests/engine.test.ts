@@ -13,14 +13,14 @@ vi.mock("../src/paper/event-time-source-equity-service.js",()=>({BirdeyeEventTim
 vi.mock("../src/paper/signal-processor.js",()=>({processPaperCopySignals:mocks.processSignals}));
 vi.mock("../src/paper/risk-snapshot-service.js",()=>({refreshPaperPortfolioRiskSnapshot:mocks.markPortfolio}));
 import {LoneWolfEngine} from "../src/worker/engine.js";
-function harness(mode:"observe"|"paper"="observe",options:{active?:boolean;helius?:string;birdeye?:string;jupiter?:string;modeLookupFailsOnSecond?:boolean;pendingPaperRetries?:number;retryCountLookupFails?:boolean}={}){
+function harness(mode:"observe"|"paper"="observe",options:{active?:boolean;helius?:string;birdeye?:string;jupiter?:string;modeLookupFailsOnSecond?:boolean;pendingPaperRetries?:number;retryCountLookupFails?:boolean;alarmScheduleFails?:boolean}={}){
  const values=new Map<string,unknown>([["active",options.active??true]]);
  const alarms:number[]=[];
  const storage={
   get:vi.fn(async(key:string)=>values.get(key)),
   put:vi.fn(async(key:string,value:unknown)=>{values.set(key,value)}),
   delete:vi.fn(async(key:string)=>values.delete(key)),
-  setAlarm:vi.fn(async(value:number|Date)=>{alarms.push(value instanceof Date?value.getTime():value)}),
+  setAlarm:vi.fn(async(value:number|Date)=>{if(options.alarmScheduleFails)throw new Error("DO alarm storage unavailable");alarms.push(value instanceof Date?value.getTime():value)}),
   deleteAlarm:vi.fn(async()=>{})
  };
  let modeReads=0;
@@ -54,6 +54,27 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(storage.setAlarm).toHaveBeenCalledOnce();
   expect(alarms[0]).toBeGreaterThan(Date.now());
   expect(alarms[0]).toBeLessThan(Date.now()+2000);
+ });
+ it("records recurring alarm scheduling failures in engine status",async()=>{
+  const {engine,values,alarms}=harness("observe",{alarmScheduleFails:true});
+  await engine.alarm();
+  expect(values.get("lastAlarmError")).toContain("DO alarm storage unavailable");
+  expect(alarms).toHaveLength(0);
+ });
+ it("fails engine start closed when the initial alarm cannot be scheduled",async()=>{
+  const {engine,values}=harness("observe",{alarmScheduleFails:true});
+  const response=await engine.fetch(new Request("https://engine/start",{method:"POST"}));
+  expect(response.status).toBe(503);
+  expect((await response.json()).ok).toBe(false);
+  expect(values.get("active")).toBe(false);
+  expect(values.get("lastAlarmError")).toContain("DO alarm storage unavailable");
+ });
+ it("surfaces wake scheduling failures without pretending the engine was woken",async()=>{
+  const {engine,values}=harness("observe",{alarmScheduleFails:true});
+  const response=await engine.fetch(new Request("https://engine/wake",{method:"POST"}));
+  expect(response.status).toBe(503);
+  expect((await response.json()).ok).toBe(false);
+  expect(values.get("lastAlarmError")).toContain("DO alarm storage unavailable");
  });
  it("does not schedule a wake for an inactive engine",async()=>{
   const {engine,storage}=harness("observe",{active:false});
