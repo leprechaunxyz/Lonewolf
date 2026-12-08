@@ -5,7 +5,7 @@ import type { D1QueryBinding } from "./helius-service.js";
 interface SettingRow {key:string;value:string}
 interface TraderRiskStateRow {history_complete:number;disqualified:number;disqualification_reasons:string}
 interface PerformanceRow {
- wallet_address:string;quote_mint:string;window_start:number;window_end:number;
+ wallet_address:string;base_quote_mint:string;window_start:number;window_end:number;valuation_complete:number;unpriced_quote_mints_json:string;
  completed_trades:number;wins:number;losses:number;win_rate:number;
  gross_pnl_quote:number;net_pnl_quote:number;fees_quote:number;profit_factor:number|null;
  max_drawdown_quote:number;max_drawdown_fraction:number;consecutive_losses:number;average_return_fraction:number;
@@ -36,7 +36,7 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
     .bind(quoteMint,address).run();
    result.unscored++;continue;
   }
-  const riskState=await db.prepare("SELECT history_complete,disqualified,disqualification_reasons FROM trader_risk_state WHERE wallet_address=? AND quote_mint=?")
+  const riskState=await db.prepare("SELECT history_complete,disqualified,disqualification_reasons FROM trader_base_quote_risk_state WHERE wallet_address=? AND base_quote_mint=?")
    .bind(address,quoteMint).first<TraderRiskStateRow>();
   if(!riskState||riskState.history_complete!==1){
    await db.prepare("UPDATE trader_profiles SET status=CASE WHEN status='following' THEN 'candidate' ELSE status END,qualification_status='unscored',qualification_reason='trader_risk_history_incomplete',quote_mint=?,updated_at=datetime('now') WHERE address=?")
@@ -51,11 +51,19 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
     .bind(reason,quoteMint,address).run();
    result.unqualified++;continue;
   }
-  const row=await db.prepare("SELECT wallet_address,quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction FROM trader_quote_performance WHERE wallet_address=? AND quote_mint=? ORDER BY window_end DESC LIMIT 1")
+  const row=await db.prepare("SELECT wallet_address,base_quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction,valuation_complete,unpriced_quote_mints_json FROM trader_base_quote_performance WHERE wallet_address=? AND base_quote_mint=? ORDER BY window_end DESC LIMIT 1")
    .bind(address,quoteMint).first<PerformanceRow>();
   if(!row){
-   await db.prepare("UPDATE trader_profiles SET qualification_status='unscored',qualification_reason='no_completed_cycles_in_base_quote',quote_mint=?,updated_at=datetime('now') WHERE address=?")
+   await db.prepare("UPDATE trader_profiles SET qualification_status='unscored',qualification_reason='no_complete_cross_quote_performance',quote_mint=?,updated_at=datetime('now') WHERE address=?")
     .bind(quoteMint,address).run();
+   result.unscored++;continue;
+  }
+  if(row.valuation_complete!==1){
+   let unpriced:string[]=[];
+   try{const parsed=JSON.parse(row.unpriced_quote_mints_json);if(Array.isArray(parsed))unpriced=parsed.filter((mint):mint is string=>typeof mint==="string");}catch{}
+   const reason=unpriced.length?"cross_quote_valuation_incomplete:"+unpriced.join(","):"cross_quote_valuation_incomplete";
+   await db.prepare("UPDATE trader_profiles SET status=CASE WHEN status='following' THEN 'candidate' ELSE status END,qualification_status='unscored',qualification_reason=?,quote_mint=?,updated_at=datetime('now') WHERE address=?")
+    .bind(reason,quoteMint,address).run();
    result.unscored++;continue;
   }
   const snapshotAgeSeconds=Math.floor(Date.now()/1000)-row.window_end;
