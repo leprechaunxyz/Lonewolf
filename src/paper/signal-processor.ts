@@ -109,10 +109,11 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
  }
  return result;
 }
-function decodeEvent(row:PendingEventRow):WalletActivityEvent{
+type SwapEvent=WalletActivityEvent&{classification:"swap_trade";tokenMint:string;quoteMint:string;side:"buy"|"sell";tokenAmount:number;quoteAmount:number};
+function decodeEvent(row:PendingEventRow):SwapEvent{
  const event=JSON.parse(row.payload_json) as WalletActivityEvent;
  if(event.eventId!==row.event_id||event.walletAddress!==row.wallet_address||event.slot!==row.slot||event.eventIndex!==row.event_index||event.classification!=="swap_trade"||!event.tokenMint||!event.quoteMint||!event.side||!Number.isFinite(event.tokenAmount)||event.tokenAmount!<=0||!Number.isFinite(event.quoteAmount)||event.quoteAmount!<=0||!Number.isSafeInteger(event.blockTime)||event.blockTime<=0)throw new Error("Normalized source swap event is invalid or inconsistent with its ingestion row");
- return event;
+ return event as SwapEvent;
 }
 async function skip(db:D1QueryBinding,eventId:string,attempt:number,reason:string):Promise<void>{await saveStatus(db,eventId,attempt,"skipped",reason);await markProcessed(db,eventId);}
 async function saveStatus(db:D1QueryBinding,eventId:string,attempts:number,status:"filled"|"skipped"|"retry",reason:string|null):Promise<void>{
