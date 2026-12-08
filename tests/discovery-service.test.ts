@@ -55,8 +55,10 @@ describe("program wallet discovery service",()=>{
    expect(second.complete).toBe(true);
    expect(second.newEvidence).toBe(0);
    expect(evidence.size).toBe(3);
+   const initial=JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
    const resumed=JSON.parse(String(fetchMock.mock.calls[3]![1]?.body));
    expect(resumed.paginationToken).toBe("cursor-1");
+   expect(resumed.time).toEqual(initial.time);
    expect(fetchMock).toHaveBeenCalledTimes(6);
   }finally{vi.unstubAllGlobals();}
  });
