@@ -80,7 +80,7 @@ export function normalizeHeliusTransaction(
   const type = String(normalized.summary?.type ?? "").toLowerCase();
   const affectedMints = [...new Set((normalized.tokenTransfers ?? []).filter(t => t.mint && ((t.fromUserAccount ?? t.from) === options.walletAddress || (t.toUserAccount ?? t.to) === options.walletAddress)).map(t => t.mint!))];
   const eventBase = {
-    eventId: signature + ":" + eventIndex,
+    eventId: signature + ":" + eventIndex + ":" + options.walletAddress,
     signature,
     slot: slot!,
     eventIndex,
