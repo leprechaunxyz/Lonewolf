@@ -13,11 +13,17 @@ export interface PaperMarketQuote {
 }
 /** Quote-only adapter. It never requests a taker transaction, signs, or broadcasts. */
 export class JupiterPaperQuoteProvider {
+ private readonly tokenCache=new Map<string,Promise<Awaited<ReturnType<JupiterTokenClient["getTokenByMint"]>>>>();
  constructor(private readonly tokens:JupiterTokenClient,private readonly quotes:JupiterSwapQuoteClient){}
+ private getToken(mint:string):Promise<Awaited<ReturnType<JupiterTokenClient["getTokenByMint"]>>>{
+  const cached=this.tokenCache.get(mint);if(cached)return cached;
+  const pending=this.tokens.getTokenByMint(mint).then(token=>{if(!token)this.tokenCache.delete(mint);return token;}).catch(error=>{this.tokenCache.delete(mint);throw error;});
+  this.tokenCache.set(mint,pending);return pending;
+ }
  async getReferencePrice(request:PaperMarketQuoteRequest):Promise<PaperMarketQuote>{
   if(!request.tokenMint.trim()||!request.quoteMint.trim()||request.tokenMint===request.quoteMint)throw new Error("Distinct token and quote mints are required");
   if(!Number.isFinite(request.amount)||request.amount<=0)throw new RangeError("Paper quote amount must be finite and positive");
-  const [token,quote]=await Promise.all([this.tokens.getTokenByMint(request.tokenMint),this.tokens.getTokenByMint(request.quoteMint)]);
+  const [token,quote]=await Promise.all([this.getToken(request.tokenMint),this.getToken(request.quoteMint)]);
   if(!token||!quote)throw new Error("Jupiter token metadata is unavailable for the requested mint pair");
   const inputMint=request.side==="buy"?request.quoteMint:request.tokenMint;
   const outputMint=request.side==="buy"?request.tokenMint:request.quoteMint;
