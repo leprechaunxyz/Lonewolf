@@ -28,7 +28,7 @@ describe("paper copy execution service",()=>{
  });
  it("executes partial exits and returns explicit skips without quoting",async()=>{
   const rt=runtime(),quotes=provider();
-  const skipped=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:2",tokenMint:"TOKEN",quoteMint:"USDC",plan:{action:"skip",reason:"trader_disqualified"}},config);
+  const skipped=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:2",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"skip",reason:"trader_disqualified"}},config);
   expect(skipped).toEqual({status:"skipped",reason:"trader_disqualified"});
   expect(quotes.getReferencePrice).not.toHaveBeenCalled();
  });
