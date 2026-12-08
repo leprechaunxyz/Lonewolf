@@ -1,3 +1,4 @@
+// @ts-ignore Node.js built-in typings are not part of the Worker-only TypeScript environment.
 import {readFile} from "node:fs/promises";
 import {describe,expect,it} from "vitest";
 
