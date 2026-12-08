@@ -2,6 +2,7 @@ import type {CopyPlan} from "../copy-trading/copy-planner.js";
 import {executePersistentPaperOrder,type PaperRuntime} from "./paper-runtime.js";
 import type {PaperFill} from "./paper-executor.js";
 import type {PaperMarketQuote,JupiterPaperQuoteProvider} from "./jupiter-quote-provider.js";
+import {evaluatePaperBuyRisk,type PaperPortfolioRiskLimits,type PaperPortfolioRiskSnapshot} from "../risk/paper-risk-gate.js";
 export interface PaperCopyExecutionConfig {
  maxQuoteAgeMs:number;
  simulatedSlippageBps:number;
@@ -15,6 +16,9 @@ export interface PaperCopyExecutionInput {
  tokenMint:string;
  quoteMint:string;
  plan:CopyPlan;
+ riskSnapshot:PaperPortfolioRiskSnapshot;
+ riskLimits:PaperPortfolioRiskLimits;
+ globalStopEngaged:boolean;
 }
 export type PaperCopyExecutionResult={status:"filled";fill:PaperFill;quote:PaperMarketQuote}|{status:"skipped";reason:string};
 
@@ -33,7 +37,14 @@ export async function executePaperCopyPlan(
   throw new RangeError("Paper execution settings must be explicitly configured with valid non-negative values");
  }
  const side=input.plan.action;
- const amount=side==="buy"?input.plan.allowedNotionalQuote:input.plan.tokenQuantity;
+ let amount=side==="buy"?input.plan.allowedNotionalQuote:input.plan.tokenQuantity;
+ if(side==="buy"){
+  const risk=evaluatePaperBuyRisk(input.riskSnapshot,input.riskLimits,input.globalStopEngaged);
+  if(!risk.allowed)return {status:"skipped",reason:risk.reasons.join(",")};
+  const cashCapacity=Math.max(0,(input.riskSnapshot.cashQuote-input.riskLimits.minimumOperatingReserveQuote-config.fixedFeeQuote)/(1+config.feeBps/10_000));
+  amount=Math.min(amount,risk.maximumAdditionalNotionalQuote,cashCapacity);
+  if(amount<=0)return {status:"skipped",reason:"no_remaining_portfolio_risk_capacity"};
+ }
  if(!Number.isFinite(amount)||amount<=0)throw new RangeError("Paper copy plan amount must be positive and finite");
  const quote=await provider.getReferencePrice({side,tokenMint:input.tokenMint,quoteMint:input.quoteMint,amount});
  if(quote.priceImpactFraction===null)throw new Error("Jupiter quote price impact is unavailable; paper order is blocked");
