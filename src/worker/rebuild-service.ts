@@ -1,11 +1,15 @@
 import { PositionLedger } from "../portfolio/position-ledger.js";
 import { analyzeRollingPerformance, type CompletedTrade } from "../analytics/rolling-performance.js";
 import { analyzeCumulativeTraderRisk, type RealizedPnlEvent } from "../analytics/cumulative-trader-risk.js";
+import { HistoricalQuoteConverter, type HistoricalUsdPriceProvider } from "../analytics/historical-quote-converter.js";
+import { normalizeQuoteHistory } from "../analytics/base-quote-performance.js";
 import type { WalletActivityEvent } from "../ingestion/events.js";
 import type { D1QueryBinding } from "./helius-service.js";
 
 interface EventRow { payload_json: string }
 interface RiskStateRow {profit_high_water_mark_quote:number;disqualified:number;disqualification_reasons:string}
+interface BaseQuoteRiskStateRow {current_net_pnl_quote:number;profit_high_water_mark_quote:number;consecutive_losses:number;disqualified:number;disqualification_reasons:string}
+export interface RebuildOptions {baseQuoteMint?:string;historicalPriceProvider?:HistoricalUsdPriceProvider;}
 interface RebuildPositionResult {
   walletsProcessed: number;
   eventsRead: number;
@@ -21,7 +25,9 @@ interface RebuildPositionResult {
  * Tokens touched by transfers, liquidity, airdrops, ambiguous events, or
  * oversells are marked incomplete and excluded from trusted positions/PnL.
  */
-export async function rebuildWalletPositions(db:D1QueryBinding,walletAddresses?:string[]):Promise<RebuildPositionResult>{
+export async function rebuildWalletPositions(db:D1QueryBinding,walletAddresses?:string[],options:RebuildOptions={}):Promise<RebuildPositionResult>{
+ const configuredBaseQuote=options.baseQuoteMint??(await db.prepare("SELECT value FROM risk_configuration WHERE key='base_quote_mint' AND enabled=1").first<{value:string}>())?.value;
+ const quoteConverter=configuredBaseQuote&&options.historicalPriceProvider?new HistoricalQuoteConverter(db,options.historicalPriceProvider):undefined;
  const watched=walletAddresses !== undefined
   ? [...new Set(walletAddresses)].map(wallet_address=>({wallet_address}))
   : (await db.prepare("SELECT wallet_address FROM wallet_watchlist WHERE status='active'").all<{wallet_address:string}>()).results??[];
@@ -154,6 +160,31 @@ export async function rebuildWalletPositions(db:D1QueryBinding,walletAddresses?:
     const risk=analyzeCumulativeTraderRisk(realizedEvents,cycles,previous?.profit_high_water_mark_quote??0,previous?.disqualified===1,previousReasons);
     await db.prepare("INSERT INTO trader_risk_state(wallet_address,quote_mint,current_net_pnl_quote,profit_high_water_mark_quote,consecutive_losses,history_complete,disqualified,disqualification_reasons,updated_at) VALUES(?,?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(wallet_address,quote_mint) DO UPDATE SET current_net_pnl_quote=excluded.current_net_pnl_quote,profit_high_water_mark_quote=MAX(trader_risk_state.profit_high_water_mark_quote,excluded.profit_high_water_mark_quote),consecutive_losses=excluded.consecutive_losses,history_complete=excluded.history_complete,disqualified=CASE WHEN trader_risk_state.disqualified=1 OR excluded.disqualified=1 THEN 1 ELSE 0 END,disqualification_reasons=excluded.disqualification_reasons,updated_at=datetime('now')")
      .bind(wallet,quoteMint,risk.currentNetPnlQuote,risk.profitHighWaterMarkQuote,risk.consecutiveLosses,incomplete.size===0?1:0,risk.disqualified?1:0,JSON.stringify(risk.reasons)).run();
+   }
+   if(configuredBaseQuote){
+    const normalized=await normalizeQuoteHistory(completedByQuote,realizedByQuote,configuredBaseQuote,quoteConverter);
+    const valuationComplete=normalized.valuationComplete&&incomplete.size===0;
+    const normalizedPerformance=analyzeRollingPerformance(normalized.completedTrades,wallet,asOf);
+    await db.prepare("INSERT INTO trader_base_quote_performance(wallet_address,base_quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction,valuation_complete,unpriced_quote_mints_json,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(wallet_address,base_quote_mint) DO UPDATE SET window_start=excluded.window_start,window_end=excluded.window_end,completed_trades=excluded.completed_trades,wins=excluded.wins,losses=excluded.losses,win_rate=excluded.win_rate,gross_pnl_quote=excluded.gross_pnl_quote,net_pnl_quote=excluded.net_pnl_quote,fees_quote=excluded.fees_quote,profit_factor=excluded.profit_factor,max_drawdown_quote=excluded.max_drawdown_quote,max_drawdown_fraction=excluded.max_drawdown_fraction,consecutive_losses=excluded.consecutive_losses,average_return_fraction=excluded.average_return_fraction,valuation_complete=excluded.valuation_complete,unpriced_quote_mints_json=excluded.unpriced_quote_mints_json,updated_at=datetime('now')")
+     .bind(wallet,configuredBaseQuote,Math.floor(normalizedPerformance.windowStart/1000),Math.floor(normalizedPerformance.windowEnd/1000),
+      normalizedPerformance.completedTrades,normalizedPerformance.wins,normalizedPerformance.losses,normalizedPerformance.winRate,
+      normalizedPerformance.grossPnlQuote,normalizedPerformance.netPnlQuote,normalizedPerformance.feesQuote,
+      normalizedPerformance.profitFactor,normalizedPerformance.maxDrawdownQuote,normalizedPerformance.maxDrawdownFraction,
+      normalizedPerformance.consecutiveLosses,normalizedPerformance.averageReturnFraction,valuationComplete?1:0,
+      JSON.stringify(normalized.unpricedQuoteMints)).run();
+    result.performanceRowsWritten++;
+    const previousBase=await db.prepare("SELECT current_net_pnl_quote,profit_high_water_mark_quote,consecutive_losses,disqualified,disqualification_reasons FROM trader_base_quote_risk_state WHERE wallet_address=? AND base_quote_mint=?")
+     .bind(wallet,configuredBaseQuote).first<BaseQuoteRiskStateRow>();
+    let baseReasons:string[]=[];
+    try{const parsed=previousBase?JSON.parse(previousBase.disqualification_reasons):[];if(Array.isArray(parsed))baseReasons=parsed.filter((reason):reason is string=>typeof reason==="string");}catch{baseReasons=[];}
+    const normalizedRisk=valuationComplete
+      ?analyzeCumulativeTraderRisk(normalized.realizedEvents,normalized.completedTrades,previousBase?.profit_high_water_mark_quote??0,previousBase?.disqualified===1,baseReasons)
+      :{currentNetPnlQuote:previousBase?.current_net_pnl_quote??0,profitHighWaterMarkQuote:previousBase?.profit_high_water_mark_quote??0,
+        consecutiveLosses:previousBase?.consecutive_losses??0,disqualified:previousBase?.disqualified===1,
+        reasons:baseReasons as Array<"three_consecutive_losses"|"profit_protection_giveback">};
+    await db.prepare("INSERT INTO trader_base_quote_risk_state(wallet_address,base_quote_mint,current_net_pnl_quote,profit_high_water_mark_quote,consecutive_losses,history_complete,disqualified,disqualification_reasons,updated_at) VALUES(?,?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(wallet_address,base_quote_mint) DO UPDATE SET current_net_pnl_quote=excluded.current_net_pnl_quote,profit_high_water_mark_quote=MAX(trader_base_quote_risk_state.profit_high_water_mark_quote,excluded.profit_high_water_mark_quote),consecutive_losses=excluded.consecutive_losses,history_complete=excluded.history_complete,disqualified=CASE WHEN trader_base_quote_risk_state.disqualified=1 OR excluded.disqualified=1 THEN 1 ELSE 0 END,disqualification_reasons=excluded.disqualification_reasons,updated_at=datetime('now')")
+     .bind(wallet,configuredBaseQuote,normalizedRisk.currentNetPnlQuote,normalizedRisk.profitHighWaterMarkQuote,
+      normalizedRisk.consecutiveLosses,valuationComplete?1:0,normalizedRisk.disqualified?1:0,JSON.stringify(normalizedRisk.reasons)).run();
    }
    result.walletsProcessed+=1;
    result.positionsWritten+=positions.length;
