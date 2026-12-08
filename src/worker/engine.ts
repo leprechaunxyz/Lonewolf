@@ -1,6 +1,7 @@
 import { runWatchlistBackfill } from "./helius-service.js";
 import { rebuildWalletPositions } from "./rebuild-service.js";
 import { refreshCandidateProfiles } from "./candidate-service.js";
+import { rebalanceFollowingTraders } from "./following-service.js";
 import type { D1QueryBinding } from "./helius-service.js";
 
 interface EngineStorage {
@@ -56,6 +57,8 @@ export class LoneWolfEngine {
       await this.state.storage.put("lastRebuild",rebuild);
       const candidates = await refreshCandidateProfiles(this.env.DB,result.completedWallets);
       await this.state.storage.put("lastCandidateRefresh",candidates);
+      const following = await rebalanceFollowingTraders(this.env.DB);
+      await this.state.storage.put("lastFollowingRebalance",following);
       await this.state.storage.delete("lastError");
     } catch (error) {
       await this.state.storage.put("lastError",error instanceof Error?error.message:"Unknown engine error");
@@ -71,6 +74,7 @@ export class LoneWolfEngine {
       lastRun: await this.state.storage.get("lastRun") ?? null,
       lastRebuild: await this.state.storage.get("lastRebuild") ?? null,
       lastCandidateRefresh: await this.state.storage.get("lastCandidateRefresh") ?? null,
+      lastFollowingRebalance: await this.state.storage.get("lastFollowingRebalance") ?? null,
       lastError: await this.state.storage.get<string>("lastError") ?? null,
       mode: "observe",
       liveExecutionAvailable: false
