@@ -74,6 +74,16 @@ button,input{font:inherit}button{cursor:pointer}.shell{max-width:1440px;margin:a
           <option value="max_token_exposure_quote">Maximum token exposure</option><option value="max_trader_exposure_quote">Maximum trader exposure</option>
           <option value="max_position_exposure_quote">Maximum position exposure</option><option value="minimum_operating_reserve_quote">Minimum operating reserve</option>
           <option value="profit_sweep_threshold_quote">Profit sweep threshold</option><option value="profit_sweep_amount_quote">Profit sweep amount</option>
+          <option value="scoring_weight_return">Scoring weight: return</option><option value="scoring_weight_win_rate">Scoring weight: win rate</option>
+          <option value="scoring_weight_profit_factor">Scoring weight: profit factor</option><option value="scoring_weight_drawdown">Scoring weight: drawdown</option>
+          <option value="scoring_weight_sample_reliability">Scoring weight: sample reliability</option><option value="target_return_fraction">Target return fraction</option>
+          <option value="target_profit_factor">Target profit factor</option><option value="target_maximum_drawdown_fraction">Target maximum drawdown fraction</option>
+          <option value="minimum_trade_sample">Minimum trade sample</option><option value="require_verified_tokens">Require verified tokens (true/false)</option>
+          <option value="minimum_token_organic_score">Minimum token Organic Score</option><option value="minimum_token_liquidity_usd">Minimum token liquidity USD</option>
+          <option value="require_mint_authority_disabled">Require mint authority disabled (true/false)</option>
+          <option value="require_freeze_authority_disabled">Require freeze authority disabled (true/false)</option>
+          <option value="maximum_top_holders_percentage">Maximum top holders percentage</option>
+          <option value="reject_provider_suspicious_flag">Reject provider suspicious flag (true/false)</option>
         </select>
         <input id="settingValue" required placeholder="Enter value" style="flex:1;min-width:150px;background:#090f15;border:1px solid var(--line);color:var(--text);padding:10px;border-radius:8px">
         <button class="button safe" type="submit">Save setting</button>
