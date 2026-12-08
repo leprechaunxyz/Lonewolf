@@ -30,4 +30,20 @@ describe("D1PaperStore",()=>{
     expect(await store.recordFill(fill)).toBe("inserted");
     expect(db.prepare).toHaveBeenCalledTimes(3);
   });
+
+  it("recovers fill-backed orders even if the process stopped before marking the order filled",async()=>{
+    const statements:string[]=[];
+    const db={prepare:(sql:string)=>{
+      statements.push(sql);
+      const statement={bind:vi.fn().mockReturnThis(),run:vi.fn().mockResolvedValue({meta:{changes:2}}),all:vi.fn().mockResolvedValue({results:[]}),first:vi.fn().mockResolvedValue(null)};
+      return statement;
+    }} as unknown as PaperD1Database;
+    const store=new D1PaperStore(db);
+    await store.rejectOrphanedPlannedOrders();
+    expect(statements[0]).toContain("EXISTS (SELECT 1 FROM paper_fills");
+    expect(statements[1]).toContain("NOT EXISTS (SELECT 1 FROM paper_fills");
+    const replay=await store.listFilledOrderRequests();
+    expect(statements[2]).not.toContain("o.status='filled'");
+    expect(replay).toEqual([]);
+  });
 });
