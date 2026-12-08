@@ -1,5 +1,7 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { runWatchlistBackfill } from "./helius-service.js";
+import { LoneWolfEngine } from "./engine.js";
+export { LoneWolfEngine };
 
 interface D1Result<T = Record<string, unknown>> {
   results?: T[];
@@ -15,8 +17,13 @@ interface D1Statement {
 interface D1Database {
   prepare(query: string): D1Statement;
 }
+interface DurableObjectNamespaceLike<T> {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(request: Request): Promise<Response> };
+}
 interface Env {
   DB: D1Database;
+  ENGINE: DurableObjectNamespaceLike<LoneWolfEngine>;
   ADMIN_TOKEN?: string;
   MODE?: string;
   HELIUS_API_KEY?: string;
@@ -52,6 +59,25 @@ export default {
     if (!auth.ok) return json({ error: auth.error }, auth.status);
 
     try {
+      if (request.method === "GET" && url.pathname === "/api/engine/status") {
+        const id = env.ENGINE.idFromName("primary");
+        const response = await env.ENGINE.get(id).fetch(new Request("https://engine/status"));
+        return new Response(response.body, { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      }
+      if (request.method === "POST" && url.pathname === "/api/engine/start") {
+        const id = env.ENGINE.idFromName("primary");
+        const response = await env.ENGINE.get(id).fetch(new Request("https://engine/start", { method: "POST" }));
+        const payload = await response.json() as unknown;
+        await audit(env.DB, "operator", "BACKGROUND_INGESTION_START_REQUEST", payload);
+        return json(payload, response.status);
+      }
+      if (request.method === "POST" && url.pathname === "/api/engine/stop") {
+        const id = env.ENGINE.idFromName("primary");
+        const response = await env.ENGINE.get(id).fetch(new Request("https://engine/stop", { method: "POST" }));
+        const payload = await response.json() as unknown;
+        await audit(env.DB, "operator", "BACKGROUND_INGESTION_STOP_REQUEST", payload);
+        return json(payload, response.status);
+      }
       if (request.method === "GET" && url.pathname === "/api/dashboard") {
         const [traders, candidates, positions, setting, audit] = await Promise.all([
           count(env.DB, "trader_profiles", "status = 'following'"),
