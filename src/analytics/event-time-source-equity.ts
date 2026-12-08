@@ -1,5 +1,5 @@
 import type {D1QueryBinding} from "../worker/helius-service.js";
-import {BirdeyeWalletNetWorthClient,type BirdeyeWalletHolding} from "../providers/birdeye/wallet-net-worth-client.js";
+import {BirdeyeWalletNetWorthClient} from "../providers/birdeye/wallet-net-worth-client.js";
 import {BirdeyeHistoricalPriceClient} from "../providers/birdeye/historical-price-client.js";
 interface CountRow {count:number}
 interface IntegrityRow {status:string}
