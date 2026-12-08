@@ -47,7 +47,7 @@ export function normalizeHeliusTransaction(
 ): HeliusNormalizationResult {
   const raw = tx;
   const parsed = raw.parsed && typeof raw.parsed === "object" ? raw.parsed : raw;
-  if (raw.parserStatus && raw.parserStatus !== "success" && raw.parserStatus !== "parsed") {
+  if (raw.parserStatus && raw.parserStatus.toUpperCase() !== "OK" && raw.parserStatus.toLowerCase() !== "success" && raw.parserStatus.toLowerCase() !== "parsed") {
     return { event: null, acceptedAsTrade: false, reason: "helius_parser_status_" + raw.parserStatus };
   }
   const signature = raw.signature ?? parsed.signature;
