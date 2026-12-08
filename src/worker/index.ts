@@ -7,6 +7,7 @@ import { snapshotSourceWallet } from "./portfolio-snapshot-service.js";
 import { snapshotHistoricalPortfolioEquity } from "./historical-equity-service.js";
 import { runProgramWalletDiscovery } from "./discovery-service.js";
 import { evaluatePaperReadiness } from "../paper/readiness-service.js";
+import { getPaperLedgerStatus } from "../paper/ledger-status-service.js";
 import { validateRiskSetting } from "../risk/risk-settings.js";
 import { getPortfolioEquity, IncompletePortfolioValuationError } from "../portfolio/portfolio-equity.js";
 import { HeliusDasClient } from "../providers/helius/das-client.js";
@@ -214,6 +215,14 @@ export default {
           candidateTraders: candidates,
           openPositions: positions
         });
+      }
+      if (request.method === "GET" && url.pathname === "/api/paper/status") {
+        try {
+          const status=await getPaperLedgerStatus(env.DB);
+          return json({ok:true,status});
+        } catch(error) {
+          return json({ok:false,error:error instanceof Error?error.message:"Paper ledger integrity check failed"},409);
+        }
       }
       if (request.method === "GET" && url.pathname === "/api/paper/readiness") {
         let engineActive=false;
