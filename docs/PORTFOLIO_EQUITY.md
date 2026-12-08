@@ -8,6 +8,8 @@ Request body:
 {"walletAddress":"<Solana wallet address>"}
 ```
 
+The authenticated `POST /api/portfolio/snapshot` endpoint additionally requires the wallet to be on the active watchlist and persists complete snapshots in D1. Snapshot rows are immutable at one-second timestamp resolution: a conflicting valuation for the same wallet, quote, and second is rejected rather than silently replacing history. `GET /api/portfolio/snapshots` lists the latest persisted snapshot per wallet and quote.
+
 The endpoint reads current fungible balances and native SOL through the read-only Helius DAS client, then converts current prices from Jupiter Price API into the configured quote asset. The Helius API key is required; the Jupiter API key is optional and passed through when configured.
 
 ## Fail-closed behavior
