@@ -104,12 +104,15 @@ export class PaperExecutor {
       const releasedCost = current.averageCostQuote * request.tokenQuantity;
       realizedPnlQuote = notionalQuote - request.feeQuote - releasedCost;
       const traderQuantity = Math.max(0, current.quantity - request.tokenQuantity);
-      const traderCostBasis = Math.max(0,current.costBasisQuote-releasedCost);
-      this.traderPositions.set(traderKey,{...current,quantity:traderQuantity,costBasisQuote:traderCostBasis,averageCostQuote:traderQuantity>0?traderCostBasis/traderQuantity:0});
-      const aggregateQuantity = Math.max(0,aggregate.quantity-request.tokenQuantity);
-      const aggregateCostBasis = Math.max(0,aggregate.costBasisQuote-releasedCost);
+      const rawTraderCostBasis=current.costBasisQuote-releasedCost;
+      const aggregateQuantity = aggregate.quantity-request.tokenQuantity;
+      const rawAggregateCostBasis=aggregate.costBasisQuote-releasedCost;
+      if(rawTraderCostBasis < -1e-8 || aggregateQuantity < -1e-9 || rawAggregateCostBasis < -1e-8)throw new Error("Paper trader and aggregate cost basis do not reconcile after sell");
+      const traderCostBasis = Math.max(0,rawTraderCostBasis);
+      const aggregateCostBasis = Math.max(0,rawAggregateCostBasis);
       if(aggregateQuantity<=1e-12&&aggregateCostBasis>1e-8)throw new Error("Aggregate paper cost basis does not reconcile after trader sell");
-      this.positions.set(key,{...aggregate,quantity:aggregateQuantity,costBasisQuote:aggregateQuantity>0?aggregateCostBasis:0,averageCostQuote:aggregateQuantity>0?aggregateCostBasis/aggregateQuantity:0});
+      this.traderPositions.set(traderKey,{...current,quantity:traderQuantity,costBasisQuote:traderQuantity>0?traderCostBasis:0,averageCostQuote:traderQuantity>0?traderCostBasis/traderQuantity:0});
+      this.positions.set(key,{...aggregate,quantity:Math.max(0,aggregateQuantity),costBasisQuote:aggregateQuantity>0?aggregateCostBasis:0,averageCostQuote:aggregateQuantity>0?aggregateCostBasis/aggregateQuantity:0});
       this.cash.set(request.quoteMint, (this.cash.get(request.quoteMint) ?? 0) + notionalQuote - request.feeQuote);
       this.realized.set(request.quoteMint, (this.realized.get(request.quoteMint) ?? 0) + realizedPnlQuote);
     }
