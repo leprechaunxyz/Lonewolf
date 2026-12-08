@@ -25,7 +25,7 @@ describe("historical quote converter",()=>{
   expect(result).toBe(200);
   const bucket=Math.floor(time/60)*60;
   expect(getHistoricalPriceUsd).toHaveBeenCalledWith("SOL",bucket);
-  expect(source.getHistoricalPriceUsd).toHaveBeenCalledWith("USDC",bucket);
+  expect(getHistoricalPriceUsd).toHaveBeenCalledWith("USDC",bucket);
   expect(memory.writes).toHaveLength(2);
  });
  it("reuses in-memory and durable cached prices within the same minute",async()=>{
@@ -33,7 +33,7 @@ describe("historical quote converter",()=>{
   expect(await converter.convert(1,"SOL","USDC",1_700_000_029)).toBe(100);
   expect(await converter.convert(2,"SOL","USDC",1_700_000_055)).toBe(200);
   expect(getHistoricalPriceUsd).toHaveBeenCalledTimes(1);
-  expect(source.getHistoricalPriceUsd).toHaveBeenCalledWith("USDC",bucket);
+  expect(getHistoricalPriceUsd).toHaveBeenCalledWith("USDC",bucket);
  });
  it("does not request prices when the source and target quote are identical",async()=>{
   const memory=database(),{provider:source,getHistoricalPriceUsd}=provider({}),converter=new HistoricalQuoteConverter(memory.db,source);
