@@ -71,7 +71,7 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    let plan:CopyPlan;
    let riskSnapshot:Awaited<ReturnType<typeof buildPaperRiskSnapshot>>["snapshot"]|undefined;
    if(event.side==="buy"){
-    if(row.watchlist_status!=="active"||row.trader_status!=="following"||row.qualification_status!=="qualified"||riskState?.disqualified===1){
+    if(row.watchlist_status!=="active"||row.trader_status!=="following"||row.qualification_status!=="qualified"||!riskState||riskState.history_complete!==1||riskState.disqualified===1){
      await skip(db,row.event_id,attempt,"source_trader_not_eligible_for_new_buys");result.skipped++;continue;
     }
     const snapshot=await buildPaperRiskSnapshot(context.runtime,db,context.quotes,{
