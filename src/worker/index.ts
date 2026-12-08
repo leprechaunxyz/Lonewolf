@@ -69,6 +69,16 @@ export default {
         const body = await request.json() as {key?:unknown;value?:unknown;enabled?:unknown};
         if (typeof body.key !== "string" || typeof body.value !== "string") return json({error:"key and value are required strings"},400);
         const setting = validateRiskSetting(body.key,body.value);
+        const weightKeys = ["scoring_weight_return","scoring_weight_win_rate","scoring_weight_profit_factor","scoring_weight_drawdown","scoring_weight_sample_reliability"];
+        if (weightKeys.includes(setting.key)) {
+          const existing = await env.DB.prepare("SELECT key,value FROM risk_configuration WHERE enabled=1").all<{key:string;value:string}>();
+          const weights = new Map((existing.results ?? []).map(row=>[row.key,Number(row.value)]));
+          weights.set(setting.key,Number(setting.value));
+          if (weightKeys.every(key=>weights.has(key))) {
+            const total = weightKeys.reduce((sum,key)=>sum+(weights.get(key) ?? 0),0);
+            if (Math.abs(total-1)>0.001) return json({error:"All five scoring weights must sum to 1. Current total: "+total.toFixed(4)},400);
+          }
+        }
         const enabled = body.enabled === false ? 0 : 1;
         await env.DB.prepare("INSERT INTO risk_configuration(key,value,enabled,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,enabled=excluded.enabled,updated_at=datetime('now')")
           .bind(setting.key,setting.value,enabled).run();
