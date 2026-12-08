@@ -28,3 +28,7 @@ Parsed Events history returns page objects containing `data` and `paginationToke
 
 ## Provider coverage caveat
 Helius documents a token-account ownership-metadata limitation for older history (before slot 111,491,819, approximately December 2022). The `balanceChanged` token-account filter may omit older token-account-only transactions. Consequently, “full history” means all history returned by the provider under the configured filters, not a mathematical guarantee of complete wallet inception history. Any affected token with unexplained transfers, missing opening inventory, or oversells is marked incomplete and excluded from trusted position/PnL calculations. This limitation must remain visible in operational reporting.
+
+
+## Incremental rebuild behavior
+D1 stores the source wallet address on each normalized event and indexes events by wallet/slot/event index. The Durable Object rebuilds only wallets whose history window completed in the current ingestion cycle. It does not rebuild or present a partial chronological prefix as current portfolio state while an initial full-history backfill is still in progress. Wallets with parser-level gaps receive a wallet-wide integrity flag; all of their positions and PnL remain excluded until the history gap is resolved.
