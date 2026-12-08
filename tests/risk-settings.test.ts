@@ -3,7 +3,7 @@ import {validateRiskSetting} from "../src/risk/risk-settings.js";
 describe("risk setting validation",()=>{
  it("allows observe and paper but never live",()=>{
   expect(validateRiskSetting("mode","observe").value).toBe("observe");
-  expect(()=>validateRiskSetting("mode","paper")).toThrow(/paper execution is connected/);
+  expect(validateRiskSetting("mode","paper").value).toBe("paper");
   expect(()=>validateRiskSetting("mode","live")).toThrow(/disabled/);
  });
  it("validates numeric thresholds and bounds",()=>{
