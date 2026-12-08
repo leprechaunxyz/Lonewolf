@@ -3,6 +3,7 @@ import { runWatchlistBackfill } from "./helius-service.js";
 import { LoneWolfEngine } from "./engine.js";
 import { rebuildWalletPositions } from "./rebuild-service.js";
 import { refreshCandidateProfiles } from "./candidate-service.js";
+import { snapshotSourceWallet } from "./portfolio-snapshot-service.js";
 import { validateRiskSetting } from "../risk/risk-settings.js";
 export { LoneWolfEngine };
 
@@ -89,6 +90,23 @@ export default {
           .bind(setting.key,setting.value,enabled).run();
         await audit(env.DB,"operator","RISK_SETTING_UPDATED",{key:setting.key,value:setting.value,enabled});
         return json({ok:true,setting:{key:setting.key,value:setting.value,enabled}});
+      }
+      if (request.method === "GET" && url.pathname === "/api/portfolio/snapshots") {
+        const result = await env.DB.prepare("SELECT s.wallet_address,s.quote_mint,s.snapshot_at,s.equity_quote,s.native_sol,s.valuation_complete FROM trader_portfolio_snapshots s JOIN (SELECT wallet_address,quote_mint,MAX(snapshot_at) AS snapshot_at FROM trader_portfolio_snapshots GROUP BY wallet_address,quote_mint) latest ON latest.wallet_address=s.wallet_address AND latest.quote_mint=s.quote_mint AND latest.snapshot_at=s.snapshot_at ORDER BY s.snapshot_at DESC LIMIT 200").all();
+        return json({items:result.results??[]});
+      }
+      if (request.method === "POST" && url.pathname === "/api/portfolio/snapshot") {
+        if (!env.HELIUS_API_KEY) return json({error:"HELIUS_API_KEY is not configured"},503);
+        const body = await request.json() as {walletAddress?:unknown};
+        if (typeof body.walletAddress !== "string") return json({error:"walletAddress is required"},400);
+        const watched = await env.DB.prepare("SELECT wallet_address FROM wallet_watchlist WHERE wallet_address=? AND status='active'").bind(body.walletAddress).first();
+        if (!watched) return json({error:"Wallet must be in the active watchlist before snapshotting"},404);
+        const quote = await env.DB.prepare("SELECT value FROM risk_configuration WHERE key='base_quote_mint' AND enabled=1").first<{value:string}>();
+        if (!quote?.value) return json({error:"Configure base_quote_mint first"},409);
+        const liquidity = await env.DB.prepare("SELECT value FROM risk_configuration WHERE key='minimum_token_liquidity_usd' AND enabled=1").first<{value:string}>();
+        const result = await snapshotSourceWallet(env.DB,body.walletAddress,quote.value,env.HELIUS_API_KEY,env.JUPITER_API_KEY,Number(liquidity?.value??0));
+        await audit(env.DB,"operator","PORTFOLIO_SNAPSHOT",result);
+        return json({ok:true,result});
       }
       if (request.method === "GET" && url.pathname === "/api/performance") {
         const result = await env.DB.prepare("SELECT wallet_address,quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction FROM trader_quote_performance ORDER BY window_end DESC,net_pnl_quote DESC LIMIT 200").all();
