@@ -6,6 +6,7 @@ export interface BuyCopyInput {
   maxAllowedNotionalQuote: number;
   traderDisqualified: boolean;
   portfolioAllowsNewExposure: boolean;
+  tokenSafetyApproved: boolean;
 }
 
 export interface SellCopyInput {
@@ -39,6 +40,7 @@ export function planCopyBuy(input: BuyCopyInput): CopyPlan {
   }
   if (input.traderDisqualified) return { action: "skip", reason: "trader_disqualified" };
   if (!input.portfolioAllowsNewExposure) return { action: "skip", reason: "portfolio_risk_blocked" };
+  if (!input.tokenSafetyApproved) return { action: "skip", reason: "token_safety_blocked" };
 
   const sourceAllocation = input.sourceTradeNotionalQuote / input.sourcePortfolioEquityQuote;
   const requestedNotionalQuote = sourceAllocation * input.ourPortfolioEquityQuote;
