@@ -40,7 +40,7 @@ button,input{font:inherit}button{cursor:pointer}.shell{max-width:1440px;margin:a
         <button class="button safe" type="submit">Add wallet</button>
       </form>
       <p id="watchMessage" style="font-size:11px;color:var(--muted)"></p>
-      <div class="actions"><button class="button" type="button" id="backfillBtn">Run five-day wallet scan</button><span id="backfillMessage" style="font-size:11px;color:var(--muted)"></span></div>
+      <div class="actions"><button class="button" type="button" id="backfillBtn">Run historical wallet backfill</button><span id="backfillMessage" style="font-size:11px;color:var(--muted)"></span></div>
       <div class="table-wrap"><table><thead><tr><th>Wallet</th><th>Label</th><th>Status</th><th>Added</th></tr></thead><tbody id="watchlist"><tr><td colspan="4" class="empty">No wallets added yet.</td></tr></tbody></table></div>
     </div>
   </section>
