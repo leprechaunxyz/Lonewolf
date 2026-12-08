@@ -106,10 +106,16 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
     plan=planCopySell({sourcePositionBefore:sourceBefore,sourceQuantitySold:event.tokenAmount!,ourCurrentPosition:ourPosition});
    }
    if(plan.action==="skip"){await skip(db,row.event_id,attempt,plan.reason);result.skipped++;continue;}
+   let executionStopEngaged=globalStopEngaged;
+   if(plan.action==="buy"){
+    const latestStop=await db.prepare("SELECT value FROM app_settings WHERE key='trading_paused'").first<GlobalStopRow>();
+    executionStopEngaged=latestStop?.value!=="0";
+    if(executionStopEngaged){await skip(db,row.event_id,attempt,"global_stop_engaged");result.skipped++;continue;}
+   }
    const idempotencyKey="paper:"+row.event_id+":attempt:"+attempt;
    const executed=await executePaperCopyPlan(context.runtime,context.quotes,context.tokenSafety,{
     traderAddress:row.wallet_address,idempotencyKey,tokenMint:event.tokenMint,quoteMint:baseQuoteMint,plan,
-    ...(riskSnapshot?{riskSnapshot,riskLimits:context.configuration.riskLimits,globalStopEngaged}:{})
+    ...(riskSnapshot?{riskSnapshot,riskLimits:context.configuration.riskLimits,globalStopEngaged:executionStopEngaged}:{})
    },context.configuration.execution);
    if(executed.status==="skipped"){await skip(db,row.event_id,attempt,executed.reason);result.skipped++;continue;}
    await saveStatus(db,row.event_id,attempt,"filled",null);await markProcessed(db,row.event_id);result.filled++;
