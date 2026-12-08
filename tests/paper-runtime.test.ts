@@ -50,7 +50,7 @@ describe("persistent paper runtime",()=>{
 
  it("replays a fill already persisted by another runtime before returning an idempotent result",async()=>{
   const expected=new PaperExecutor({USDC:100}).execute(request);
-  const record={request,fill:{idempotency_key:expected.idempotencyKey,token_quantity:expected.tokenQuantity,execution_price_quote:expected.executionPriceQuote,notional_quote:expected.notionalQuote,fee_quote:expected.feeQuote,realized_pnl_quote:expected.realizedPnlQuote,filled_at:expected.filledAt}};
+  const record={traderAddress:"trader",request,fill:{idempotency_key:expected.idempotencyKey,token_quantity:expected.tokenQuantity,execution_price_quote:expected.executionPriceQuote,notional_quote:expected.notionalQuote,fee_quote:expected.feeQuote,realized_pnl_quote:expected.realizedPnlQuote,filled_at:expected.filledAt}};
   const store={
    createOrder:vi.fn().mockResolvedValue({status:"filled"}),
    listFilledOrderRequests:vi.fn().mockResolvedValue([record]),
