@@ -26,10 +26,13 @@ export interface PaperBuyRiskDecision {
 export function evaluatePaperBuyRisk(
  snapshot:PaperPortfolioRiskSnapshot,limits:PaperPortfolioRiskLimits,globalStopEngaged:boolean
 ):PaperBuyRiskDecision{
- const fields={...snapshot,...limits};
+ const {dailyNetPnlQuote,...nonNegativeFields}=snapshot;
+ if(!Number.isFinite(dailyNetPnlQuote))throw new RangeError("dailyNetPnlQuote must be finite");
+ const fields={...nonNegativeFields,...limits};
  for(const [key,value] of Object.entries(fields)){
   if(!Number.isFinite(value)||value<0)throw new RangeError(key+" must be finite and non-negative");
  }
+ if(limits.maxPortfolioDrawdownFraction>1)throw new RangeError("maxPortfolioDrawdownFraction cannot exceed 1");
  if(snapshot.peakEquityQuote<snapshot.equityQuote)throw new RangeError("peakEquityQuote cannot be below current equity");
  if(snapshot.cashQuote>snapshot.equityQuote+1e-9)throw new RangeError("cashQuote cannot exceed portfolio equity");
  const reasons:string[]=[];
