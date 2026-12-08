@@ -5,7 +5,8 @@ import type {PaperMarketQuote,JupiterPaperQuoteProvider} from "./jupiter-quote-p
 export interface PaperCopyExecutionConfig {
  maxQuoteAgeMs:number;
  simulatedSlippageBps:number;
- feeQuote:number;
+ feeBps:number;
+ fixedFeeQuote:number;
  maxPriceImpactFraction:number;
 }
 export interface PaperCopyExecutionInput {
@@ -25,8 +26,10 @@ export async function executePaperCopyPlan(
  if(!input.traderAddress.trim()||!input.idempotencyKey.trim()||!input.tokenMint.trim()||!input.quoteMint.trim())throw new Error("Paper copy execution identity fields are required");
  if(!Number.isFinite(config.maxQuoteAgeMs)||config.maxQuoteAgeMs<=0||
   !Number.isFinite(config.simulatedSlippageBps)||config.simulatedSlippageBps<0||config.simulatedSlippageBps>10_000||
-  !Number.isFinite(config.feeQuote)||config.feeQuote<0||
-  !Number.isFinite(config.maxPriceImpactFraction)||config.maxPriceImpactFraction<0){
+  !Number.isInteger(config.simulatedSlippageBps)||
+  !Number.isFinite(config.feeBps)||config.feeBps<0||config.feeBps>10_000||
+  !Number.isFinite(config.fixedFeeQuote)||config.fixedFeeQuote<0||
+  !Number.isFinite(config.maxPriceImpactFraction)||config.maxPriceImpactFraction<0||config.maxPriceImpactFraction>1){
   throw new RangeError("Paper execution settings must be explicitly configured with valid non-negative values");
  }
  const side=input.plan.action;
@@ -37,11 +40,13 @@ export async function executePaperCopyPlan(
   throw new Error("Jupiter quote price impact exceeds the configured paper limit");
  }
  const tokenQuantity=side==="buy"?amount/quote.referencePriceQuotePerToken:amount;
+ const notionalQuote=side==="buy"?amount:tokenQuantity*quote.referencePriceQuotePerToken;
+ const feeQuote=notionalQuote*config.feeBps/10_000+config.fixedFeeQuote;
  const fill=await executePersistentPaperOrder(runtime,input.traderAddress,{
   idempotencyKey:input.idempotencyKey,side,tokenMint:input.tokenMint,quoteMint:input.quoteMint,
   tokenQuantity,referencePriceQuote:quote.referencePriceQuotePerToken,
   quoteTimestamp:quote.quoteTimestamp,now:quote.receivedAt,maxQuoteAgeMs:config.maxQuoteAgeMs,
-  simulatedSlippageBps:config.simulatedSlippageBps,feeQuote:config.feeQuote
+  simulatedSlippageBps:config.simulatedSlippageBps,feeQuote
  });
  return {status:"filled",fill,quote};
 }
