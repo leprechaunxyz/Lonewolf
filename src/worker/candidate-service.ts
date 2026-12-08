@@ -58,6 +58,12 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
     .bind(quoteMint,address).run();
    result.unscored++;continue;
   }
+  const snapshotAgeSeconds=Math.floor(Date.now()/1000)-row.window_end;
+  if(snapshotAgeSeconds>15*60||snapshotAgeSeconds< -60){
+   await db.prepare("UPDATE trader_profiles SET status=CASE WHEN status='following' THEN 'candidate' ELSE status END,qualification_status='unscored',qualification_reason='performance_snapshot_stale',quote_mint=?,updated_at=datetime('now') WHERE address=?")
+    .bind(quoteMint,address).run();
+   result.unscored++;continue;
+  }
   const performance:RollingTraderPerformance={
    traderAddress:address,windowStart:row.window_start*1000,windowEnd:row.window_end*1000,
    completedTrades:row.completed_trades,wins:row.wins,losses:row.losses,winRate:row.win_rate,
