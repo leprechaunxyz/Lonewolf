@@ -49,8 +49,8 @@ The workflow has a mandatory observe-only preflight: it refuses to upload unless
 5. Sign in, start the Durable Object engine, and verify `/api/health`, D1, Durable Object binding, provider connectivity, and paper readiness. Readiness remains blocked while the engine is inactive.
 6. Rebuild the followed source wallets and confirm complete history and position integrity.
 7. Configure every required paper setting: base quote, initial capital, quote age, maximum source-signal age, simulated slippage, fees, price-impact limit, source-equity checkpoint age, all portfolio limits, reserve, and all token-safety thresholds.
-8. Confirm the paper readiness report has no blockers. Keep the global stop engaged until ready to begin simulation.
-9. Run end-to-end paper tests covering buys, partial exits, full exits, provider failures, restart/replay, D1 persistence failure, and global-stop behavior.
+8. Confirm the paper readiness report has no blockers other than `global_stop_engaged_new_buys_paused`. Keep the global stop engaged during configuration and preflight; readiness must not be treated as authorization to trade.
+9. Only after explicit operator approval for a paper session, disengage the global stop for that controlled session and run end-to-end tests covering buys, partial exits, full exits, provider failures, restart/replay, D1 persistence failure, and stop behavior. Re-engage the stop when the session ends.
 
 ## Not production-ready
 
