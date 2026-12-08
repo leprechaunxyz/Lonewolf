@@ -258,10 +258,6 @@ export default {
           return json(report);
         }
       }
-      /*READINESS_ROUTE_REPLACEMENT_END*/
-      const report=await evaluatePaperReadiness(env.DB,{heliusApiKeyConfigured:!!env.HELIUS_API_KEY,jupiterApiKeyConfigured:!!env.JUPITER_API_KEY,birdeyeApiKeyConfigured:!!env.BIRDEYE_API_KEY,engineActive});
-        return json(report);
-      }
       if (request.method === "GET" && url.pathname === "/api/discovery/wallets") {
         const cutoff=Math.floor(Date.now()/1000)-24*60*60;
         const result = await env.DB.prepare("SELECT d.wallet_address,COUNT(DISTINCT d.program_id) AS program_count,COUNT(DISTINCT d.signature) AS swap_count,COUNT(DISTINCT date(d.block_time,'unixepoch')) AS active_days,SUM(CASE WHEN d.block_time>=? THEN 1 ELSE 0 END) AS swaps_last_24h,MIN(d.block_time) AS first_seen,MAX(d.block_time) AS last_seen,MAX(CASE WHEN w.status='active' THEN 1 ELSE 0 END) AS is_monitored FROM wallet_discovery_evidence d LEFT JOIN wallet_watchlist w ON w.wallet_address=d.wallet_address GROUP BY d.wallet_address ORDER BY swap_count DESC,active_days DESC,last_seen DESC LIMIT 200").bind(cutoff).all();
