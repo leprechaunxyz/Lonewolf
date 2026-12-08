@@ -28,7 +28,7 @@ export async function evaluatePaperReadiness(
  const rows=settingsResult.results??[],settings=new Map(rows.map(row=>[row.key,row]));
  const required=["base_quote_mint","paper_initial_capital_quote","paper_max_quote_age_ms","paper_max_signal_age_seconds","paper_simulated_slippage_bps","paper_fee_bps","paper_fixed_fee_quote","paper_max_price_impact_fraction","paper_source_equity_max_checkpoint_age_seconds","max_daily_loss_quote","max_portfolio_drawdown_fraction","max_total_open_exposure_quote","max_token_exposure_quote","max_trader_exposure_quote","max_position_exposure_quote","minimum_operating_reserve_quote","require_verified_tokens","minimum_token_organic_score","minimum_token_liquidity_usd","require_mint_authority_disabled","require_freeze_authority_disabled","maximum_top_holders_percentage","reject_provider_suspicious_flag","reject_transfer_fee_enabled","reject_mutable_metadata"];
  const missingSettings=required.filter(key=>!settings.has(key)||settings.get(key)?.enabled!==1);
- const mode=settings.get("mode")?.value??"observe";
+ const mode=settings.get("mode")?.enabled===1?settings.get("mode")!.value:"observe";
  const counts={activeWallets:wallets?.count??0,qualifiedFollowedTraders:followed?.count??0,completeRiskStates:riskStates?.count??0,sourceDataReadyFollowed:sourceReady?.count??0};
  const blockers:string[]=[];
  let configurationError:string|null=null;
