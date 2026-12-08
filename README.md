@@ -34,6 +34,8 @@ The source code and unit tests are not proof of a fully deployed product. The cu
 - The D1 schema includes the current paper signal and event-time source-equity tables.
 - The Worker has no publicly configured workers.dev subdomain or custom domain route, so the operator dashboard is not currently reachable through a public URL.
 - The D1 database does not have a `d1_migrations` history table. Do not run the complete migration directory against this existing database until its baseline is reconciled; the schema has been provisioned incrementally.
+- Production D1 currently has no risk-configuration rows, watchlist wallets, trader profiles, paper orders/fills, or profit sweeps. The global stop is engaged and live trading is explicitly disabled.
+- The manual source-sync workflow refuses deployment until all required D1 tables exist, observe mode is active, the global stop is engaged, live trading is disabled, observability is intact, and the `ADMIN_TOKEN`, `HELIUS_API_KEY`, `JUPITER_API_KEY`, and `BIRDEYE_API_KEY` Worker secrets are already configured.
 
 See [deployment status and operator setup](docs/DEPLOYMENT.md).
 
