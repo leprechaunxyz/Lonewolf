@@ -15,7 +15,7 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 - Trader disqualification after three consecutive losing trades or 50% giveback from the profit high-water mark.
 - Portfolio risk evaluation, exposure caps, daily loss/drawdown checks, and global-stop logic.
 - Jupiter and Birdeye token-safety screening; unknown required evidence blocks buys.
-- Helius historical backfill, normalized event ingestion, average-cost position reconstruction, quote-specific performance, and explicit incomplete-history flags.
+- Helius historical backfill, wallet-scoped normalized event IDs, average-cost position reconstruction, quote-specific performance, and explicit incomplete-history flags.
 - Quote-only Jupiter paper execution with simulated slippage/fees, price-impact ceilings, persistent fills, deterministic replay, and idempotency.
 - Source-event-to-paper-copy processor with proportional sizing, partial-exit mirroring, five-day signal freshness, durable retries/backoff, and fail-closed source-equity/risk/token checks.
 - Paper mode is available only after explicit operator configuration. The global stop starts engaged and blocks new buys until explicitly resumed; risk-reducing sells remain permitted.
