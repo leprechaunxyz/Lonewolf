@@ -6,6 +6,7 @@ import { refreshCandidateProfiles } from "./candidate-service.js";
 import { snapshotSourceWallet } from "./portfolio-snapshot-service.js";
 import { snapshotHistoricalPortfolioEquity } from "./historical-equity-service.js";
 import { runProgramWalletDiscovery } from "./discovery-service.js";
+import { evaluatePaperReadiness } from "../paper/readiness-service.js";
 import { validateRiskSetting } from "../risk/risk-settings.js";
 import { getPortfolioEquity, IncompletePortfolioValuationError } from "../portfolio/portfolio-equity.js";
 import { HeliusDasClient } from "../providers/helius/das-client.js";
@@ -209,6 +210,10 @@ export default {
           candidateTraders: candidates,
           openPositions: positions
         });
+      }
+      if (request.method === "GET" && url.pathname === "/api/paper/readiness") {
+        const report=await evaluatePaperReadiness(env.DB,{heliusApiKeyConfigured:!!env.HELIUS_API_KEY,birdeyeApiKeyConfigured:!!env.BIRDEYE_API_KEY});
+        return json(report);
       }
       if (request.method === "GET" && url.pathname === "/api/discovery/wallets") {
         const result = await env.DB.prepare("SELECT d.wallet_address,COUNT(DISTINCT d.program_id) AS program_count,COUNT(DISTINCT d.signature) AS swap_count,MIN(d.block_time) AS first_seen,MAX(d.block_time) AS last_seen,MAX(CASE WHEN w.status='active' THEN 1 ELSE 0 END) AS is_monitored FROM wallet_discovery_evidence d LEFT JOIN wallet_watchlist w ON w.wallet_address=d.wallet_address GROUP BY d.wallet_address ORDER BY swap_count DESC,last_seen DESC LIMIT 200").all();
