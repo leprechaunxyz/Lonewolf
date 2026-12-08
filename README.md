@@ -2,35 +2,40 @@
 
 LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 is being built in safe stages: observe-only, paper trading, and only later a separately authorized live phase.
 
-**Safety boundary:** The deployed product is observe-only. It has no live signer, no transaction-broadcast capability, and no automated withdrawal executor. Never commit seed phrases, private keys, API tokens, or production credentials.
+**Safety boundary:** Live signing, transaction submission, and automated withdrawals remain unavailable. The GitHub source now contains a paper-only source-event-to-order path, but the currently deployed Cloudflare Worker is an older observe-only build and is not synchronized with the latest source. Do not treat the deployed Worker as running the paper engine. Never commit seed phrases, private keys, API tokens, or production credentials.
 
 ## Current build
 
-- Five-day closed-cycle trader performance metrics stored separately by quote asset, plus configurable candidate scoring and qualification against an operator-selected base quote; the system does not mix SOL, USDC, and USDT PnL without a historical conversion source.
+- Five-day closed-cycle trader performance metrics stored separately by quote asset, with configurable candidate scoring and qualification against an operator-selected base quote; the system does not mix SOL, USDC, and USDT PnL without historical conversion.
 - Explainable weighted trader scoring with caller-supplied weights/targets; no arbitrary ranking defaults.
 - Proportional copy entry sizing and proportional partial/full exit planning.
-- Current wallet equity valuation via paginated Helius DAS inventory and Jupiter spot prices, with fail-closed handling for unsupported assets, missing prices, and incomplete pagination; authenticated `POST /api/portfolio/equity` endpoint.
-- Birdeye historical USD price and hourly wallet-net-worth adapters for research; hourly wallet equity is approximate and is not used for copy-order sizing.
+- Current wallet equity valuation via paginated Helius DAS inventory and Jupiter spot prices, with fail-closed handling for unsupported assets, missing prices, and incomplete pagination.
+- Event-time source equity from Birdeye hourly wallet inventory, repriced with historical USD token prices at the source swap timestamp and converted to the configured quote. This is a bounded hourly-balance approximation, not exact intra-hour wallet reconstruction.
 - Bounded Helius program-based wallet discovery across Jupiter, DFlow, and Pump.fun, with resumable scan cursors, idempotent evidence storage, and operator review before watchlist promotion.
 - Trader disqualification after three consecutive losing trades or 50% giveback from the profit high-water mark.
-- Portfolio risk evaluation and emergency-stop logic.
-- Canonical wallet activity event contract and conservative Helius transaction normalizer.
-- Helius historical backfill client with pagination and resumable checkpoints; stablecoin-quoted swaps remain unknown until historical network-fee conversion is available.
-- Average-cost position ledger with fee-aware realized PnL, duplicate-event handling, and oversell/order validation; token histories affected by transfers, liquidity, or ambiguous events are flagged incomplete.
-- Deterministic paper execution simulator with stale-quote checks, slippage, fee accounting, and idempotency.
-- Profit-sweep eligibility planner with realized-profit, reserve, allowlist, authorization, and duplicate-trigger guards.
-- Cloudflare D1 schema and repositories for watchlists, ingestion events/checkpoints, positions, paper orders/fills, risk settings, audit log, and sweep records.
-- SQLite-backed Cloudflare Durable Object engine for recurring 15-minute observe-mode ingestion after operator activation.
-- Mobile-friendly operator dashboard with wallet discovery queue, trader/position views, audit history, and emergency controls.
+- Portfolio risk evaluation, exposure caps, daily loss/drawdown checks, and global-stop logic.
+- Jupiter and Birdeye token-safety screening; unknown required evidence blocks buys.
+- Helius historical backfill, normalized event ingestion, average-cost position reconstruction, quote-specific performance, and explicit incomplete-history flags.
+- Quote-only Jupiter paper execution with simulated slippage/fees, price-impact ceilings, persistent fills, deterministic replay, and idempotency.
+- Source-event-to-paper-copy processor with proportional sizing, partial-exit mirroring, five-day signal freshness, durable retries/backoff, and fail-closed source-equity/risk/token checks.
+- Paper mode is available only after explicit operator configuration. The global stop starts engaged and blocks new buys until explicitly resumed; risk-reducing sells remain permitted.
+- Profit-sweep eligibility planner with realized-profit, reserve, allowlist, authorization, and duplicate-trigger guards; no transfer executor.
+- Cloudflare D1 schema and repositories for watchlists, ingestion events/checkpoints, positions, paper orders/fills, source-equity valuation, paper signal retries, risk settings, audit log, and sweep records.
+- Durable Object engine source supports recurring 15-minute ingestion/reconstruction and invokes paper signal processing only when the operator explicitly selects paper mode.
+- Mobile-friendly operator dashboard source with wallet discovery queue, trader/position views, risk settings, audit history, and emergency controls.
 - GitHub Actions typecheck and unit-test workflow.
 
-These are substantial product foundations, not yet a fully autonomous or live trading system. The current equity endpoint is a point-in-time valuation primitive, not historical pricing and not yet wired into the copy-order orchestration. Real data ingestion, valuation, persistent paper execution, and protocol coverage still require end-to-end validation.
+The source code and unit tests are not proof of a fully deployed product. The current Cloudflare Worker is not synchronized with the latest GitHub source; its public route is not enabled, and the dashboard has not received production end-to-end validation. Paper mode is not enabled. Do not fund a trading wallet or enable live trading.
 
-## Live operator shell
+## Deployment status
 
-Cloudflare Worker: https://lonewolf-operator.leprechaunxyz.workers.dev
+- Cloudflare Worker script: `lonewolf-operator`
+- Cloudflare D1 database: `lonewolf-db`
+- The D1 schema includes the current paper signal and event-time source-equity tables.
+- The Worker has no publicly configured workers.dev subdomain or custom domain route, so the operator dashboard is not currently reachable through a public URL.
+- The D1 database does not have a `d1_migrations` history table. Do not run the complete migration directory against this existing database until its baseline is reconciled; the schema has been provisioned incrementally.
 
-The Worker is deployed and bound to the provisioned D1 database. Protected API routes intentionally fail closed until an operator configures the `ADMIN_TOKEN` Worker secret. See [deployment instructions](docs/DEPLOYMENT.md).
+See [deployment status and operator setup](docs/DEPLOYMENT.md).
 
 ## Source of truth
 
@@ -50,13 +55,13 @@ npm test
 
 ## Explicitly unresolved
 
-- Helius account/API key and full historical transaction reconciliation.
-- Supported protocol matrix and provider/indexer coverage.
+- Complete historical source-wallet balance reconstruction beyond Birdeye's hourly inventory checkpoints and seven-day hourly-history window.
+- Provider/indexer coverage for all Solana protocols and transaction patterns.
 - Candidate qualification thresholds, scoring weights, and scoring targets.
-- Portfolio risk limits and initial trading capital.
+- Portfolio risk limits and initial paper trading capital.
+- Production deployment access, Worker/source synchronization, domain routing, admin-token provisioning, and operational monitoring.
 - Production signing/key-management model and dedicated trading wallet.
-- Market price provider, slippage/price-impact controls, and transaction simulation.
+- Live DEX execution, transaction simulation, slippage/price-impact policy for real orders, and execution reconciliation.
 - Profit-sweep threshold, amount, operating reserve, verified main-wallet destination, and re-arm policy.
-- Production deployment access hardening and operational monitoring.
 
 Do not fund a trading wallet or enable live trading based on the current build.
