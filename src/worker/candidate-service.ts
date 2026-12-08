@@ -49,7 +49,7 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
     .bind(reason,quoteMint,address).run();
    result.unscored++;continue;
   }
-  const checkpoint=await db.prepare("SELECT completed,window_end FROM ingestion_checkpoints WHERE wallet_address=? AND provider='helius' ORDER BY updated_at DESC LIMIT 1")
+  const checkpoint=await db.prepare("SELECT completed,window_end FROM ingestion_checkpoints WHERE wallet_address=? AND provider='helius' ORDER BY window_end DESC,updated_at DESC LIMIT 1")
    .bind(address).first<{completed:number;window_end:number}>();
   const checkpointAgeSeconds=checkpoint?Math.floor(Date.now()/1000)-checkpoint.window_end:Infinity;
   if(!checkpoint||checkpoint.completed!==1||checkpointAgeSeconds>15*60||checkpointAgeSeconds< -60){
