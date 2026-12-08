@@ -49,9 +49,9 @@ export async function buildPaperRiskSnapshot(
  }
  const markPrices:Record<string,number>={},grossExposureByToken=new Map<string,number>(),netLiquidationByToken=new Map<string,number>();
  const traderCountByToken=new Map<string,number>();
- for(const position of perTrader.values())if(position.quantity>1e-12){
-  const key=[...perTrader.entries()].find(([,value])=>value===position)?.[0];
-  if(key){const token=splitPositionKey(key)[1];traderCountByToken.set(token,(traderCountByToken.get(token)??0)+1);}
+ for(const [key,position] of perTrader)if(position.quantity>1e-12){
+  const token=splitPositionKey(key)[1];
+  traderCountByToken.set(token,(traderCountByToken.get(token)??0)+1);
  }
  for(const [tokenMint,quantity] of aggregateByToken){
   if(quantity<=1e-12)continue;
