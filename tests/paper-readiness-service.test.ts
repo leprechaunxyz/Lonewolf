@@ -7,9 +7,9 @@ const settings=[
  {key:"paper_simulated_slippage_bps",value:"50",enabled:1},{key:"paper_fee_bps",value:"10",enabled:1},
  {key:"paper_fixed_fee_quote",value:"0",enabled:1},{key:"paper_max_price_impact_fraction",value:"0.02",enabled:1}
 ];
-function database(rows:any[]=settings,counts={activeWallets:0,qualifiedFollowedTraders:0,completeRiskStates:0}){
+function database(rows:any[]=settings,counts={activeWallets:0,qualifiedFollowedTraders:0,completeRiskStates:0},baseline:any=null,fills=0){
  const db={prepare:(sql:string)=>{
-  const stmt:any={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:rows}),first:vi.fn().mockImplementation(async()=>({count:sql.includes("wallet_watchlist")?counts.activeWallets:sql.includes("trader_profiles")?counts.qualifiedFollowedTraders:counts.completeRiskStates}))};
+  const stmt:any={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:rows}),first:vi.fn().mockImplementation(async()=>sql.includes("paper_runtime_baseline")?baseline:sql.includes("paper_fills")?{count:fills}:{count:sql.includes("wallet_watchlist")?counts.activeWallets:sql.includes("trader_profiles")?counts.qualifiedFollowedTraders:counts.completeRiskStates})};
   return stmt;
  }} as unknown as D1QueryBinding;
  return db;
@@ -30,5 +30,12 @@ describe("paper readiness diagnostics",()=>{
   expect(report.blockers).toContain("birdeye_api_key_missing_for_hourly_source_equity");
   expect(report.blockers).toContain("no_active_source_wallets");
   expect(report.blockers).toContain("no_qualified_followed_traders");
+ });
+
+ it("blocks paper readiness if the frozen quote or starting capital no longer matches",async()=>{
+  const rows=[...settings,{key:"paper_source_equity_max_checkpoint_age_seconds",value:"3600",enabled:1}];
+  const baseline={quote_mint:"OTHER",initial_capital_quote:100};
+  const report=await evaluatePaperReadiness(database(rows,{activeWallets:1,qualifiedFollowedTraders:1,completeRiskStates:1},baseline,5),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true});
+  expect(report.blockers).toContain("paper_runtime_baseline_mismatch");
  });
 });
