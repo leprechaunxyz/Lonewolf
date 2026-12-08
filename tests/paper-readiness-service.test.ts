@@ -10,21 +10,21 @@ const settings=[
 ];
 function database(rows:any[]=settings,counts={activeWallets:0,qualifiedFollowedTraders:0,completeRiskStates:0},baseline:any=null,fills=0){
  const db={prepare:(sql:string)=>{
-  const stmt:any={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:rows}),first:vi.fn().mockImplementation(async()=>sql.includes("paper_runtime_baseline")?baseline:sql.includes("paper_fills")?{count:fills}:{count:sql.includes("wallet_watchlist")?counts.activeWallets:sql.includes("trader_profiles")?counts.qualifiedFollowedTraders:counts.completeRiskStates})};
+  const stmt:any={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:rows}),first:vi.fn().mockImplementation(async()=>sql.includes("paper_runtime_baseline")?baseline:sql.includes("paper_fills")?{count:fills}:{count:sql.includes("wallet_watchlist")?counts.activeWallets:sql.includes("JOIN trader_risk_state")?counts.completeRiskStates:sql.includes("trader_profiles")?counts.qualifiedFollowedTraders:counts.completeRiskStates})};
   return stmt;
  }} as unknown as D1QueryBinding;
  return db;
 }
 describe("paper readiness diagnostics",()=>{
  it("reports the explicit blockers without pretending paper mode is ready",async()=>{
-  const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
+  const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
   expect(report.ready).toBe(false);
   expect(report.mode).toBe("observe");
   expect(report.blockers).toContain("paper_mode_not_enabled");
   expect(report.blockers).toContain("global_stop_engaged_new_buys_paused");
  });
  it("identifies missing configuration, credentials, wallets and qualified traders",async()=>{
-  const report=await evaluatePaperReadiness(database(settings.slice(0,2)),{heliusApiKeyConfigured:false,birdeyeApiKeyConfigured:false,engineActive:false});
+  const report=await evaluatePaperReadiness(database(settings.slice(0,2)),{heliusApiKeyConfigured:false,jupiterApiKeyConfigured:false,birdeyeApiKeyConfigured:false,engineActive:false});
   expect(report.missingSettings.length).toBeGreaterThan(0);
   expect(report.blockers).toContain("paper_execution_configuration_incomplete");
   expect(report.blockers).toContain("helius_api_key_missing");
@@ -36,19 +36,19 @@ describe("paper readiness diagnostics",()=>{
  it("blocks paper readiness if the frozen quote or starting capital no longer matches",async()=>{
   const rows=[...settings,{key:"paper_source_equity_max_checkpoint_age_seconds",value:"3600",enabled:1}];
   const baseline={quote_mint:"OTHER",initial_capital_quote:100};
-  const report=await evaluatePaperReadiness(database(rows,{activeWallets:1,qualifiedFollowedTraders:1,completeRiskStates:1},baseline,5),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
+  const report=await evaluatePaperReadiness(database(rows,{activeWallets:1,qualifiedFollowedTraders:1,completeRiskStates:1},baseline,5),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
   expect(report.blockers).toContain("paper_runtime_baseline_mismatch");
  });
 
  it("reports an inactive Durable Object engine as a readiness blocker",async()=>{
-  const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:false});
+  const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:false});
   expect(report.blockers).toContain("background_engine_not_active");
   expect(report.engineActive).toBe(false);
  });
 
  it("requires the first paper runtime baseline before reporting ready",async()=>{
   const rows=settings.map(row=>row.key==="mode"?{...row,value:"paper"}:row);
-  const report=await evaluatePaperReadiness(database(rows,{activeWallets:1,qualifiedFollowedTraders:1,completeRiskStates:1},null,0),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
+  const report=await evaluatePaperReadiness(database(rows,{activeWallets:1,qualifiedFollowedTraders:1,completeRiskStates:1},null,0),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
   expect(report.blockers).toContain("paper_runtime_baseline_not_initialized");
  });
 });
