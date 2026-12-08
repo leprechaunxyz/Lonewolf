@@ -47,7 +47,12 @@ export async function buildPaperRiskSnapshot(
   const ledgerQuantity=aggregateByToken.get(mint)??0,executorQuantity=executorByToken.get(mint)??0;
   if(Math.abs(ledgerQuantity-executorQuantity)>1e-8*Math.max(1,ledgerQuantity,executorQuantity))throw new Error("Paper per-trader position ledger does not reconcile with simulator inventory");
  }
- const markPrices:Record<string,number>={},markValues=new Map<string,number>();
+ const markPrices:Record<string,number>={},grossExposureByToken=new Map<string,number>(),netLiquidationByToken=new Map<string,number>();
+ const traderCountByToken=new Map<string,number>();
+ for(const position of perTrader.values())if(position.quantity>1e-12){
+  const key=[...perTrader.entries()].find(([,value])=>value===position)?.[0];
+  if(key){const token=splitPositionKey(key)[1];traderCountByToken.set(token,(traderCountByToken.get(token)??0)+1);}
+ }
  for(const [tokenMint,quantity] of aggregateByToken){
   if(quantity<=1e-12)continue;
   const quote=await provider.getReferencePrice({side:"sell",tokenMint,quoteMint:request.quoteMint,amount:quantity});
@@ -55,19 +60,25 @@ export async function buildPaperRiskSnapshot(
   if(quote.side!=="sell"||quote.tokenMint!==tokenMint||quote.quoteMint!==request.quoteMint)throw new Error("Paper mark quote identity mismatch");
   if(quote.receivedAt>nowMs+1000)throw new Error("Paper mark quote is from the future");
   if(!Number.isFinite(quote.referencePriceQuotePerToken)||quote.referencePriceQuotePerToken<=0||quote.priceImpactFraction===null)throw new Error("Paper position mark quote is incomplete");
+  if(quote.priceImpactFraction>request.maxPriceImpactFraction)throw new Error("Paper position mark price impact exceeds the configured limit");
   if(age<0||age>request.maxQuoteAgeMs)throw new Error("Paper position mark quote is stale");
+  const gross=quantity*quote.referencePriceQuotePerToken;
+  const executionNotional=gross*(1-request.simulatedSlippageBps/10_000);
+  const estimatedFee=executionNotional*request.feeBps/10_000+(traderCountByToken.get(tokenMint)??1)*request.fixedFeeQuote;
+  if(!Number.isFinite(executionNotional)||executionNotional<=0||estimatedFee>=executionNotional)throw new Error("Paper position cannot be valued at a positive net liquidation amount");
   markPrices[tokenMint]=quote.referencePriceQuotePerToken;
-  markValues.set(tokenMint,quantity*quote.referencePriceQuotePerToken);
+  grossExposureByToken.set(tokenMint,gross);
+  netLiquidationByToken.set(tokenMint,executionNotional-estimatedFee);
  }
- const totalOpenExposureQuote=[...markValues.values()].reduce((sum,value)=>sum+value,0);
- const tokenOpenExposureQuote=markValues.get(request.tokenMint)??0;
+ const totalOpenExposureQuote=[...grossExposureByToken.values()].reduce((sum,value)=>sum+value,0);
+ const tokenOpenExposureQuote=grossExposureByToken.get(request.tokenMint)??0;
  let traderOpenExposureQuote=0,positionOpenExposureQuote=0;
  for(const [key,position] of perTrader){
   const [traderAddress,tokenMint]=splitPositionKey(key),value=position.quantity*(markPrices[tokenMint]??0);
   if(traderAddress===request.traderAddress)traderOpenExposureQuote+=value;
   if(traderAddress===request.traderAddress&&tokenMint===request.tokenMint)positionOpenExposureQuote=value;
  }
- const cashQuote=portfolio.cashByMint[request.quoteMint]??0,equityQuote=cashQuote+totalOpenExposureQuote;
+ const cashQuote=portfolio.cashByMint[request.quoteMint]??0,equityQuote=cashQuote+[...netLiquidationByToken.values()].reduce((sum,value)=>sum+value,0);
  const state=await db.prepare("SELECT daily_date,daily_start_equity_quote,peak_equity_quote FROM paper_portfolio_state WHERE quote_mint=?")
   .bind(request.quoteMint).first<PaperPortfolioStateRow>();
  const today=new Date(nowMs).toISOString().slice(0,10);
