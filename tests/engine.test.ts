@@ -38,7 +38,7 @@ beforeEach(()=>{
  mocks.discovery.mockResolvedValue({complete:true,newEvidence:3,programsScanned:3});
  mocks.rebuild.mockResolvedValue({positionsWritten:1});
  mocks.candidates.mockResolvedValue({refreshed:1});
- mocks.following.mockResolvedValue({selected:["wallet"]});
+ mocks.following.mockResolvedValue({configured:true,selected:["wallet"]});
  mocks.createContext.mockResolvedValue({runtime:{},quotes:{},configuration:{quoteMint:"USDC",execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:50,feeBps:10,fixedFeeQuote:0.001,maxPriceImpactFraction:0.05}}});
  mocks.sourceEquity.mockReturnValue({resolve:vi.fn()});
  mocks.processSignals.mockResolvedValue({enabled:true,scanned:1,filled:1,skipped:0,retried:0,errors:[]});
@@ -76,6 +76,14 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),[],expect.anything());
   expect(mocks.candidates).toHaveBeenCalledWith(expect.anything());
   expect(mocks.following).toHaveBeenCalledOnce();
+ });
+ it("blocks paper signal processing when following configuration is incomplete",async()=>{
+  mocks.following.mockResolvedValue({configured:false,selected:[],demoted:["wallet"]});
+  const {engine,values}=harness("paper");
+  await engine.alarm();
+  expect(mocks.createContext).not.toHaveBeenCalled();
+  expect(mocks.processSignals).not.toHaveBeenCalled();
+  expect(values.get("lastPaperSignalError")).toContain("Core ingestion");
  });
  it("blocks paper signal processing when a core pipeline stage fails",async()=>{
   mocks.backfill.mockRejectedValue(new Error("Helius timeout"));
