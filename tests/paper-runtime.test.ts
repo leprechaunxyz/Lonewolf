@@ -1,7 +1,7 @@
 import {describe,expect,it,vi} from "vitest";
-import {restorePaperRuntime} from "../src/paper/paper-runtime.js";
+import {restorePaperRuntime,executePersistentPaperOrder,type PaperRuntime} from "../src/paper/paper-runtime.js";
 import {PaperExecutor} from "../src/paper/paper-executor.js";
-import type {PaperD1Database} from "../src/storage/d1-paper-store.js";
+import {D1PaperStore,type PaperD1Database} from "../src/storage/d1-paper-store.js";
 import type {PaperOrderRequest} from "../src/paper/paper-executor.js";
 
 const request:PaperOrderRequest={idempotencyKey:"paper-1",side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",tokenQuantity:2,referencePriceQuote:3,quoteTimestamp:100,now:110,maxQuoteAgeMs:1000,simulatedSlippageBps:20,feeQuote:0.1};
@@ -17,5 +17,34 @@ describe("persistent paper runtime",()=>{
   expect(snapshot.cashByMint.USDC).toBeCloseTo(93.888);
   expect(snapshot.positions[0]?.quantity).toBe(2);
   expect(snapshot.positions[0]?.costBasisQuote).toBeCloseTo(6.112);
+ });
+
+ it("restores the in-memory simulator if durable fill persistence fails",async()=>{
+  const store={
+   createOrder:vi.fn().mockResolvedValue({status:"planned"}),
+   recordFill:vi.fn().mockRejectedValue(new Error("D1 write failed")),
+   listFilledOrderRequests:vi.fn().mockResolvedValue([]),
+   rejectOrphanedPlannedOrders:vi.fn().mockResolvedValue(1),
+   rejectOrder:vi.fn()
+  } as unknown as D1PaperStore;
+  const runtime:PaperRuntime={executor:new PaperExecutor({USDC:100}),store,initialCash:{USDC:100},restoredFills:0,cancelledOrphanedOrders:0,poisoned:false};
+  await expect(executePersistentPaperOrder(runtime,"trader",request)).rejects.toThrow("D1 write failed");
+  expect(runtime.executor.snapshot().cashByMint.USDC).toBe(100);
+  expect(runtime.executor.snapshot().fills).toHaveLength(0);
+  expect(runtime.poisoned).toBe(false);
+  expect(store.rejectOrphanedPlannedOrders).toHaveBeenCalledOnce();
+ });
+ it("poisons the runtime if durable ledger replay also fails",async()=>{
+  const store={
+   createOrder:vi.fn().mockResolvedValue({status:"planned"}),
+   recordFill:vi.fn().mockRejectedValue(new Error("D1 write failed")),
+   listFilledOrderRequests:vi.fn().mockRejectedValue(new Error("D1 unavailable")),
+   rejectOrphanedPlannedOrders:vi.fn(),
+   rejectOrder:vi.fn()
+  } as unknown as D1PaperStore;
+  const runtime:PaperRuntime={executor:new PaperExecutor({USDC:100}),store,initialCash:{USDC:100},restoredFills:0,cancelledOrphanedOrders:0,poisoned:false};
+  await expect(executePersistentPaperOrder(runtime,"trader",request)).rejects.toThrow("runtime halted");
+  expect(runtime.poisoned).toBe(true);
+  await expect(executePersistentPaperOrder(runtime,"trader",{...request,idempotencyKey:"paper-2"})).rejects.toThrow("halted");
  });
 });
