@@ -11,13 +11,13 @@ const settings=[
  ["minimum_win_rate","0.6"],["minimum_profit_factor","1.2"],["maximum_drawdown_fraction","0.3"]
 ].map(([key,value])=>({key,value}));
 
-function makeDb(configured=true,riskState:any={history_complete:1,disqualified:0,disqualification_reasons:"[]"},performanceAgeSeconds=0,valuationComplete=1,performanceMissing=false,invalidScoring=false,invalidThreshold=false){
+function makeDb(configured=true,riskState:any={history_complete:1,disqualified:0,disqualification_reasons:"[]"},performanceAgeSeconds=0,valuationComplete=1,performanceMissing=false,invalidScoring=false,invalidThreshold=false,backfillComplete=true,backfillAgeSeconds=0){
  const writes:Array<{sql:string;values:unknown[]}>=[],windowEnd=Math.floor(Date.now()/1000)-performanceAgeSeconds,performance={wallet_address:"wallet",base_quote_mint:quote,valuation_complete:valuationComplete,unpriced_quote_mints_json:valuationComplete?"[]":JSON.stringify(["So11111111111111111111111111111111111111112"]),window_start:windowEnd-5*24*60*60,window_end:windowEnd,completed_trades:10,wins:7,losses:3,win_rate:0.7,gross_pnl_quote:15,net_pnl_quote:12,fees_quote:3,profit_factor:2,max_drawdown_quote:2,max_drawdown_fraction:0.1,consecutive_losses:0,average_return_fraction:0.15};
  const db={prepare:(sql:string)=>{
   let values:unknown[]=[];const stmt={
    bind(...args:unknown[]){values=args;return stmt;},
    async all(){if(sql.includes("wallet_watchlist"))return {results:[{wallet_address:"wallet"}]};if(sql.includes("risk_configuration"))return {results:configured?settings.map(row=>invalidScoring&&row.key==="scoring_weight_return"?{...row,value:"not-a-number"}:invalidThreshold&&row.key==="minimum_win_rate"?{...row,value:"not-a-number"}:row):[]};return {results:[]};},
-   async first(){if(sql.includes("trader_base_quote_risk_state"))return riskState;if(sql.includes("trader_base_quote_performance"))return configured&&!performanceMissing?performance:null;return null;},
+   async first(){if(sql.includes("ingestion_checkpoints"))return backfillComplete?{completed:1,window_end:Math.floor(Date.now()/1000)-backfillAgeSeconds}:null;if(sql.includes("trader_base_quote_risk_state"))return riskState;if(sql.includes("trader_base_quote_performance"))return configured&&!performanceMissing?performance:null;return null;},
    async run(){writes.push({sql,values});return {meta:{changes:1}};}
   };return stmt;
  }} as unknown as D1QueryBinding;
@@ -56,6 +56,19 @@ describe("refreshCandidateProfiles",()=>{
   expect(update?.values[7]).toBe(quote);
  });
 
+ it("demotes a previously followed wallet when its Helius ingestion checkpoint is incomplete",async()=>{
+  const {db,writes}=makeDb(true,{history_complete:1,disqualified:0,disqualification_reasons:"[]"},0,1,false,false,false,false);
+  const result=await refreshCandidateProfiles(db);
+  expect(result.unscored).toBe(1);
+  const update=writes.find(w=>w.values.some(value=>value==="ingestion_history_incomplete_or_stale"));
+  expect(update?.sql).toContain("status=CASE WHEN status='following' THEN 'candidate' ELSE status END");
+ });
+ it("does not qualify from a stale Helius ingestion checkpoint",async()=>{
+  const {db,writes}=makeDb(true,{history_complete:1,disqualified:0,disqualification_reasons:"[]"},0,1,false,false,false,true,3600);
+  const result=await refreshCandidateProfiles(db);
+  expect(result.unscored).toBe(1);
+  expect(writes.some(w=>w.values.some(value=>value==="ingestion_history_incomplete_or_stale"))).toBe(true);
+ });
  it("does not qualify a trader when lifetime risk history is incomplete",async()=>{
   const {db,writes}=makeDb(true,{history_complete:0,disqualified:0,disqualification_reasons:"[]"});
   const result=await refreshCandidateProfiles(db);
