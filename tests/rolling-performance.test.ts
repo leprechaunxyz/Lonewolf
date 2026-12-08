@@ -27,7 +27,7 @@ describe("rolling trader performance", () => {
     ], "trader-A", now);
     expect(result.profitFactor).toBe(6);
     expect(result.maxDrawdownQuote).toBe(5);
-    expect(result.maxDrawdownFraction).toBeCloseTo(5 / 20);
+    expect(result.maxDrawdownFraction).toBeCloseTo(0.25);
   });
 
   it("does not qualify when the sample is too small or loss streak is disqualifying", () => {
