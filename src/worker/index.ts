@@ -5,6 +5,9 @@ import { rebuildWalletPositions } from "./rebuild-service.js";
 import { refreshCandidateProfiles } from "./candidate-service.js";
 import { snapshotSourceWallet } from "./portfolio-snapshot-service.js";
 import { validateRiskSetting } from "../risk/risk-settings.js";
+import { getPortfolioEquity, IncompletePortfolioValuationError } from "../portfolio/portfolio-equity.js";
+import { HeliusDasClient } from "../providers/helius/das-client.js";
+import { JupiterPriceClient } from "../providers/jupiter/price-client.js";
 export { LoneWolfEngine };
 
 interface D1Result<T = Record<string, unknown>> {
@@ -107,6 +110,30 @@ export default {
         const result = await snapshotSourceWallet(env.DB,body.walletAddress,quote.value,env.HELIUS_API_KEY,env.JUPITER_API_KEY,Number(liquidity?.value??0));
         await audit(env.DB,"operator","PORTFOLIO_SNAPSHOT",result);
         return json({ok:true,result});
+      }
+      if (request.method === "POST" && url.pathname === "/api/portfolio/equity") {
+        if (!env.HELIUS_API_KEY) return json({error:"HELIUS_API_KEY is not configured"},503);
+        const body = await request.json() as {walletAddress?:unknown};
+        const walletAddress = typeof body.walletAddress === "string" ? body.walletAddress.trim() : "";
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(walletAddress)) return json({error:"A valid Solana walletAddress is required"},400);
+        const setting = await env.DB.prepare("SELECT value FROM risk_configuration WHERE key='base_quote_mint' AND enabled=1").first<{value:string}>();
+        if (!setting?.value) return json({error:"base_quote_mint must be configured before portfolio valuation"},409);
+        try {
+          const valuation = await getPortfolioEquity(
+            walletAddress, setting.value,
+            new HeliusDasClient({apiKey:env.HELIUS_API_KEY}),
+            new JupiterPriceClient({apiKey:env.JUPITER_API_KEY}),
+            0, Date.now()
+          );
+          await audit(env.DB,"operator","PORTFOLIO_EQUITY_VALUED",{
+            walletAddress,quoteMint:valuation.quoteMint,equityQuote:valuation.equityQuote,
+            holdingCount:valuation.holdings.length,snapshotAt:valuation.snapshotAt
+          });
+          return json({ok:true,valuation});
+        } catch (error) {
+          if (error instanceof IncompletePortfolioValuationError) return json({ok:false,error:error.message,valuationComplete:false},422);
+          throw error;
+        }
       }
       if (request.method === "GET" && url.pathname === "/api/performance") {
         const result = await env.DB.prepare("SELECT wallet_address,quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction FROM trader_quote_performance ORDER BY window_end DESC,net_pnl_quote DESC LIMIT 200").all();
