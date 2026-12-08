@@ -45,4 +45,22 @@ describe("PaperExecutor", () => {
     expect(()=>paper.execute({...base,idempotencyKey:"fee-heavy-sell",side:"sell",tokenQuantity:1,referencePriceQuote:0.01,simulatedSlippageBps:0,feeQuote:1,now:1200})).toThrow(/fees exceed gross proceeds/);
     expect(paper.snapshot().positions[0]?.quantity).toBe(10);
   });
+
+  it("keeps inventory and average cost basis isolated by source trader",()=>{
+    const paper=new PaperExecutor({USDC:1000});
+    paper.execute({...base,idempotencyKey:"trader-a-buy",tokenQuantity:10,referencePriceQuote:2,feeQuote:0,simulatedSlippageBps:0},"trader-a");
+    paper.execute({...base,idempotencyKey:"trader-b-buy",tokenQuantity:10,referencePriceQuote:4,feeQuote:0,simulatedSlippageBps:0},"trader-b");
+    const aSell=paper.execute({...base,idempotencyKey:"trader-a-sell",side:"sell",tokenQuantity:5,referencePriceQuote:3,feeQuote:0,simulatedSlippageBps:0},"trader-a");
+    expect(aSell.realizedPnlQuote).toBe(5);
+    expect(()=>paper.execute({...base,idempotencyKey:"trader-b-oversell",side:"sell",tokenQuantity:11,referencePriceQuote:5,feeQuote:0,simulatedSlippageBps:0},"trader-b")).toThrow(/exceeds open position/);
+    const aggregate=paper.snapshot().positions[0]!;
+    expect(aggregate.quantity).toBe(15);
+    expect(aggregate.costBasisQuote).toBe(50);
+    expect(aggregate.averageCostQuote).toBeCloseTo(50/15);
+    const aFinal=paper.execute({...base,idempotencyKey:"trader-a-final",side:"sell",tokenQuantity:5,referencePriceQuote:3,feeQuote:0,simulatedSlippageBps:0},"trader-a");
+    expect(aFinal.realizedPnlQuote).toBe(5);
+    const bFinal=paper.execute({...base,idempotencyKey:"trader-b-final",side:"sell",tokenQuantity:10,referencePriceQuote:5,feeQuote:0,simulatedSlippageBps:0},"trader-b");
+    expect(bFinal.realizedPnlQuote).toBe(10);
+    expect(paper.snapshot().positions[0]?.quantity).toBe(0);
+  });
 });
