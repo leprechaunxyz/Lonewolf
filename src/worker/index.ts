@@ -219,18 +219,20 @@ export default {
         });
       }
       if (request.method === "GET" && url.pathname === "/api/paper/signals") {
-        const result=await env.DB.prepare("SELECT a.event_id,a.attempts,a.next_attempt_at,a.status,a.reason,a.updated_at,e.wallet_address,e.slot,e.event_index,e.payload_json FROM paper_signal_attempts a JOIN ingestion_events e ON e.event_id=a.event_id ORDER BY a.updated_at DESC LIMIT 50").all<{
-          event_id:string;attempts:number;next_attempt_at:number;status:string;reason:string|null;updated_at:string;
-          wallet_address:string;slot:number;event_index:number;payload_json:string
-        }>();
-        const items=(result.results??[]).map(row=>{
-          let side="unknown",tokenMint="unknown";
-          try{const event=JSON.parse(row.payload_json);side=typeof event.side==="string"?event.side:"unknown";tokenMint=typeof event.tokenMint==="string"?event.tokenMint:"unknown";}catch{}
-          return {eventId:row.event_id,walletAddress:row.wallet_address,slot:row.slot,eventIndex:row.event_index,
-            side,tokenMint,attempts:row.attempts,nextAttemptAt:row.next_attempt_at,status:row.status,
-            reason:row.reason,updatedAt:row.updated_at};
-        });
-        return json({items});
+        try{
+          const result=await env.DB.prepare("SELECT a.event_id,a.attempts,a.next_attempt_at,a.status,a.reason,a.updated_at,e.wallet_address,e.slot,e.event_index,e.payload_json FROM paper_signal_attempts a JOIN ingestion_events e ON e.event_id=a.event_id ORDER BY a.updated_at DESC LIMIT 50").all<{
+            event_id:string;attempts:number;next_attempt_at:number;status:string;reason:string|null;updated_at:string;
+            wallet_address:string;slot:number;event_index:number;payload_json:string
+          }>();
+          const items=(result.results??[]).map(row=>{
+            let side="unknown",tokenMint="unknown";
+            try{const event=JSON.parse(row.payload_json);side=typeof event.side==="string"?event.side:"unknown";tokenMint=typeof event.tokenMint==="string"?event.tokenMint:"unknown";}catch{}
+            return {eventId:row.event_id,walletAddress:row.wallet_address,slot:row.slot,eventIndex:row.event_index,
+              side,tokenMint,attempts:row.attempts,nextAttemptAt:row.next_attempt_at,status:row.status,
+              reason:row.reason,updatedAt:row.updated_at};
+          });
+          return json({items});
+        }catch(error){return json({items:[],error:error instanceof Error?error.message:"Paper signal history unavailable"});}
       }
       if (request.method === "GET" && url.pathname === "/api/paper/status") {
         try {
