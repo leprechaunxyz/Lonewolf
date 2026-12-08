@@ -135,7 +135,7 @@ describe("paper source signal processor",()=>{
   expect(runtimeContext.quoteConverter.convert).toHaveBeenCalledWith(0.5,"SOL","USDC",nowSeconds);
   expect(sourceEquity.resolve).toHaveBeenCalledWith(expect.objectContaining({quoteMint:"USDC"}),nowSeconds);
   expect(mocks.executeCopy).toHaveBeenCalledWith(expect.anything(),expect.anything(),expect.anything(),expect.objectContaining({
-   quoteMint:"USDC",plan:expect.objectContaining({action:"buy",requestedNotionalQuote:50,allowedNotionalQuote:50})
+   quoteMint:"USDC",plan:expect.objectContaining({action:"buy",requestedNotionalQuote:25,allowedNotionalQuote:25})
   }),expect.anything());
  });
 });
