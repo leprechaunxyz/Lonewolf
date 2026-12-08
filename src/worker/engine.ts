@@ -3,6 +3,9 @@ import { rebuildWalletPositions } from "./rebuild-service.js";
 import { refreshCandidateProfiles } from "./candidate-service.js";
 import { rebalanceFollowingTraders } from "./following-service.js";
 import type { D1QueryBinding } from "./helius-service.js";
+import { createPaperRuntimeContext } from "../paper/runtime-factory.js";
+import { BirdeyeEventTimeSourceEquityService } from "../paper/event-time-source-equity-service.js";
+import { processPaperCopySignals } from "../paper/signal-processor.js";
 
 interface EngineStorage {
   get<T>(key: string): Promise<T | undefined>;
@@ -15,6 +18,8 @@ interface EngineState { storage: EngineStorage }
 interface EngineEnv {
   DB: D1QueryBinding;
   HELIUS_API_KEY?: string;
+  JUPITER_API_KEY?: string;
+  BIRDEYE_API_KEY?: string;
 }
 
 export class LoneWolfEngine {
@@ -31,7 +36,7 @@ export class LoneWolfEngine {
       }
       await this.state.storage.put("active",true);
       await this.state.storage.setAlarm(Date.now()+1000);
-      return this.json({ok:true,message:"Background observe-mode ingestion started.",...(await this.status())});
+      return this.json({ok:true,message:"Background ingestion started. Paper processing runs only in explicitly configured paper mode; live execution remains disabled.",...(await this.status())});
     }
     if (request.method === "POST" && url.pathname === "/stop") {
       await this.state.storage.put("active",false);
@@ -46,10 +51,12 @@ export class LoneWolfEngine {
     if (!active) return;
     try {
       if (!this.env.HELIUS_API_KEY) throw new Error("HELIUS_API_KEY is not configured");
+      const nowMs=Date.now();
+      const nowSeconds=Math.floor(nowMs/1000);
       const result = await runWatchlistBackfill(
         this.env.DB,
         this.env.HELIUS_API_KEY,
-        Math.floor(Date.now()/1000),
+        nowSeconds,
         2,
       );
       await this.state.storage.put("lastRun",result);
@@ -67,7 +74,7 @@ export class LoneWolfEngine {
           try{
             const context=await createPaperRuntimeContext(this.env.DB,this.env.JUPITER_API_KEY,this.env.BIRDEYE_API_KEY);
             const sourceEquity=BirdeyeEventTimeSourceEquityService.fromApiKey(this.env.DB,this.env.BIRDEYE_API_KEY);
-            const paper=await processPaperCopySignals({db:this.env.DB,context,sourceEquity,nowMs:now,maxEvents:20});
+            const paper=await processPaperCopySignals({db:this.env.DB,context,sourceEquity,nowMs,maxEvents:20});
             await this.state.storage.put("lastPaperSignalRun",paper);
             await this.state.storage.delete("lastPaperSignalError");
           }catch(error){
@@ -93,10 +100,12 @@ export class LoneWolfEngine {
       lastRebuild: await this.state.storage.get("lastRebuild") ?? null,
       lastCandidateRefresh: await this.state.storage.get("lastCandidateRefresh") ?? null,
       lastFollowingRebalance: await this.state.storage.get("lastFollowingRebalance") ?? null,
+      lastPaperSignalRun: await this.state.storage.get("lastPaperSignalRun") ?? null,
+      lastPaperSignalError: await this.state.storage.get<string>("lastPaperSignalError") ?? null,
       lastError: await this.state.storage.get<string>("lastError") ?? null,
       mode: (await this.env.DB.prepare("SELECT value FROM risk_configuration WHERE key='mode' AND enabled=1").first<{value:string}>())?.value ?? "observe",
       liveExecutionAvailable: false,
-      paperExecutionAvailable: true
+      paperExecutionAvailable: false
     };
   }
 
