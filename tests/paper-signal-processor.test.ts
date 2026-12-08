@@ -42,7 +42,7 @@ function context():PaperRuntimeContext{
  const riskLimits={maxDailyLossQuote:100,maxPortfolioDrawdownFraction:0.5,maxTotalOpenExposureQuote:1000,maxTokenExposureQuote:500,maxTraderExposureQuote:500,maxPositionExposureQuote:250,minimumOperatingReserveQuote:10};
  const quote={getReferencePrice:vi.fn(async(request:any)=>({side:request.side,tokenMint:request.tokenMint,quoteMint:request.quoteMint,referencePriceQuotePerToken:2,quoteTimestamp:nowSeconds*1000-100,receivedAt:nowSeconds*1000,priceImpactFraction:0.01,provider:"jupiter"}))};
  const runtime:any={store:{listFilledOrderRequests:vi.fn().mockResolvedValue([{traderAddress:"trader",request:{side:"buy",tokenMint:"TOKEN",quoteMint:"USDC"},fill:{token_quantity:5}}])},poisoned:false};
- return {runtime,configuration:{quoteMint:"USDC",initialCash:{USDC:500},execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:50,feeBps:10,fixedFeeQuote:0.001,maxPriceImpactFraction:0.05},riskLimits,sourceEquityMaxCheckpointAgeSeconds:3600,tokenSafetyPolicy:{} as any},quotes:quote as any,tokenSafety:{evaluate:vi.fn()} as any};
+ return {runtime,configuration:{quoteMint:"USDC",initialCash:{USDC:500},execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:50,feeBps:10,fixedFeeQuote:0.001,maxPriceImpactFraction:0.05},riskLimits,sourceEquityMaxCheckpointAgeSeconds:3600,maxSignalAgeSeconds:900,tokenSafetyPolicy:{} as any},quotes:quote as any,tokenSafety:{evaluate:vi.fn()} as any};
 }
 const sourceEquity={resolve:vi.fn().mockResolvedValue({equityQuote:1000,checkpointAt:1_700_000_000})} as any;
 beforeEach(()=>{
@@ -90,6 +90,15 @@ describe("paper source signal processor",()=>{
  it("permanently skips stale source events rather than catching up old entries",async()=>{
   const stale={...event(),blockTime:nowSeconds-6*24*60*60};
   const memory=database({event:stale});
+  const result=await processPaperCopySignals({db:memory.db,context:context(),sourceEquity,nowMs:nowSeconds*1000});
+  expect(result.skipped).toBe(1);
+  expect(sourceEquity.resolve).not.toHaveBeenCalled();
+  expect(mocks.executeCopy).not.toHaveBeenCalled();
+ });
+
+ it("permanently skips source signals older than the configured freshness window",async()=>{
+  const delayed={...event(),blockTime:nowSeconds-901};
+  const memory=database({event:delayed});
   const result=await processPaperCopySignals({db:memory.db,context:context(),sourceEquity,nowMs:nowSeconds*1000});
   expect(result.skipped).toBe(1);
   expect(sourceEquity.resolve).not.toHaveBeenCalled();
