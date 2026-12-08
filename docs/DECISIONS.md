@@ -19,13 +19,14 @@
 - Minimum trade sample and trader qualification thresholds.
 - Candidate scoring formula and ranking weights.
 - Numeric portfolio risk limits: daily loss, drawdown, position, token, aggregate, and trader exposure.
-- Data/indexer provider and historical coverage.
-- Position reconstruction across protocols and accounts.
+- Qualification scoring is implemented as a configurable weighted model, but the formula/weights/targets and minimum qualification thresholds remain unapproved and unset; do not treat the current code defaults as an operator decision.
+- Helius is the selected transaction-history/indexing provider; Birdeye supplies historical valuation and token-safety data, and Jupiter supplies quote-only execution pricing. Historical coverage and provider limitations still require operational validation.
+- Position reconstruction is implemented for supported parsed swap flows and quote-normalized ledger events. Coverage across protocols/accounts remains incomplete; unsupported transfers, LP actions, and unexplained balance changes fail closed and are excluded from trusted PnL.
 - Safe replacement policy when positions remain open.
 - Exact action for already-open copied positions after trader disqualification: source-exit-only versus forced liquidation, trigger timing, quote freshness, and failure handling. Current paper processor blocks new buys for disqualified traders and continues mirroring source sells; it does not yet force-close remaining copied inventory.
 - Stale/illiquid trade handling and minimum expected edge.
-- Signing and key-management architecture.
-- Production runtime and persistence selection.
+- Signing and key-management architecture for a dedicated trading wallet.
+- Production runtime/persistence is selected as Cloudflare Workers + Durable Objects + D1; operational deployment, secrets, routing, and migration-history baseline remain incomplete.
 - Profit-sweep trigger, transfer amount, reserve, verified destination, and repeat/re-arm policy.
 
 ## Implementation notes
