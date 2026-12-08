@@ -53,7 +53,7 @@ describe("LONE WOLF Durable Object engine",()=>{
   const {engine,storage,values,alarms}=harness("observe");
   await engine.alarm();
   expect(mocks.backfill).toHaveBeenCalledOnce();
-  expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),["wallet"]);
+  expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),["wallet"],expect.objectContaining({historicalPriceProvider:expect.anything()}));
   expect(mocks.candidates).toHaveBeenCalledWith(expect.anything(),["wallet"]);
   expect(mocks.following).toHaveBeenCalledOnce();
   expect(mocks.createContext).not.toHaveBeenCalled();
