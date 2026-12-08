@@ -77,6 +77,8 @@ export class PaperExecutor {
     const executionPriceQuote = request.referencePriceQuote * (request.side === "buy" ? 1 + slippage : 1 - slippage);
     if (executionPriceQuote <= 0) throw new RangeError("Simulated execution price must be positive");
     const notionalQuote = request.tokenQuantity * executionPriceQuote;
+    if(!Number.isFinite(executionPriceQuote)||!Number.isFinite(notionalQuote)||notionalQuote<=0)throw new RangeError("Paper execution price and notional must remain finite and positive");
+    if(request.feeQuote>notionalQuote)throw new RangeError("Paper fees cannot exceed gross trade proceeds or notional");
     const key = request.tokenMint + ":" + request.quoteMint;
     const traderKey = traderAddress + "|" + key;
     const current = this.traderPositions.get(traderKey) ?? {
@@ -143,7 +145,8 @@ export class PaperExecutor {
 }
 
 function validateRequest(request: PaperOrderRequest): void {
-  if (!request.idempotencyKey || !request.tokenMint || !request.quoteMint) throw new Error("Order identity fields are required");
+  if (!request.idempotencyKey || !request.tokenMint || !request.quoteMint || request.tokenMint===request.quoteMint) throw new Error("Distinct order identity fields are required");
+  if(request.side!=="buy"&&request.side!=="sell")throw new Error("Paper order side must be buy or sell");
   for (const [key, value] of Object.entries({
     tokenQuantity: request.tokenQuantity, referencePriceQuote: request.referencePriceQuote,
     quoteTimestamp: request.quoteTimestamp, now: request.now, maxQuoteAgeMs: request.maxQuoteAgeMs,
@@ -151,7 +154,7 @@ function validateRequest(request: PaperOrderRequest): void {
   })) {
     if (!Number.isFinite(value) || value < 0) throw new RangeError(key + " must be finite and non-negative");
   }
-  if (request.tokenQuantity <= 0 || request.referencePriceQuote <= 0 || request.maxQuoteAgeMs <= 0) {
+  if (request.tokenQuantity <= 0 || request.referencePriceQuote <= 0 || request.quoteTimestamp<=0 || request.now<=0 || request.maxQuoteAgeMs <= 0 || !Number.isSafeInteger(request.maxQuoteAgeMs) || !Number.isInteger(request.simulatedSlippageBps)) {
     throw new RangeError("Quantity, reference price, and quote age limit must be positive");
   }
 }
