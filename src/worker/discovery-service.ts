@@ -25,7 +25,9 @@ export async function runProgramWalletDiscovery(
    .bind(program.id).first<DiscoveryState>();
   const resuming=Boolean(state&&state.completed===0);
   const windowStart=state?(resuming?state.window_start:state.window_end):nowSeconds-5*24*60*60;
-  const windowEnd=nowSeconds;
+  // Pagination cursors are scoped to their original time filters. Never widen or move
+  // the end boundary while resuming an incomplete scan.
+  const windowEnd=resuming?state!.window_end:nowSeconds;
   if(windowStart>=windowEnd)continue;
   const scan=await scanSolanaSwapPrograms(client,{
    startTime:windowStart,endTime:windowEnd,maxPagesPerProgram,maxScannedTransactions,programs:[program],
