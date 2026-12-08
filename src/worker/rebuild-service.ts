@@ -17,6 +17,7 @@ interface RebuildPositionResult {
   tradeEventsWritten: number;
   incompleteTokens: number;
   performanceRowsWritten: number;
+  riskRowsWritten: number;
   errors: Array<{walletAddress:string;error:string}>;
 }
 
@@ -46,7 +47,7 @@ export async function rebuildWalletPositions(db:D1QueryBinding,walletAddresses?:
    list.push(event);byWallet.set(event.walletAddress,list);
   }catch{}
  }
- const result:RebuildPositionResult={walletsProcessed:0,eventsRead:rows.length,positionsWritten:0,tradeEventsWritten:0,incompleteTokens:0,performanceRowsWritten:0,errors:[]};
+ const result:RebuildPositionResult={walletsProcessed:0,eventsRead:rows.length,positionsWritten:0,tradeEventsWritten:0,incompleteTokens:0,performanceRowsWritten:0,riskRowsWritten:0,errors:[]};
  for(const [wallet,events] of byWallet){
   try{
    const incomplete=new Map<string,string>();
