@@ -4,6 +4,7 @@ import { LoneWolfEngine } from "./engine.js";
 import { rebuildWalletPositions } from "./rebuild-service.js";
 import { refreshCandidateProfiles } from "./candidate-service.js";
 import { snapshotSourceWallet } from "./portfolio-snapshot-service.js";
+import { snapshotHistoricalPortfolioEquity } from "./historical-equity-service.js";
 import { validateRiskSetting } from "../risk/risk-settings.js";
 import { getPortfolioEquity, IncompletePortfolioValuationError } from "../portfolio/portfolio-equity.js";
 import { HeliusDasClient } from "../providers/helius/das-client.js";
@@ -35,6 +36,7 @@ interface Env {
   MODE?: string;
   HELIUS_API_KEY?: string;
   JUPITER_API_KEY?: string;
+  BIRDEYE_API_KEY?: string;
 }
 
 const json = (body: unknown, status = 200): Response =>
@@ -109,6 +111,26 @@ export default {
         const liquidity = await env.DB.prepare("SELECT value FROM risk_configuration WHERE key='minimum_token_liquidity_usd' AND enabled=1").first<{value:string}>();
         const result = await snapshotSourceWallet(env.DB,body.walletAddress,quote.value,env.HELIUS_API_KEY,env.JUPITER_API_KEY,Number(liquidity?.value??0));
         await audit(env.DB,"operator","PORTFOLIO_SNAPSHOT",result);
+        return json({ok:true,result});
+      }
+      if (request.method === "GET" && url.pathname === "/api/portfolio/historical-equity") {
+        const result = await env.DB.prepare("SELECT wallet_address,quote_mint,requested_at,checkpoint_at,total_value_usd,quote_price_usd,equity_quote,asset_count,resolution,provider FROM historical_portfolio_equity ORDER BY checkpoint_at DESC LIMIT 200").all();
+        return json({items:result.results??[]});
+      }
+      if (request.method === "POST" && url.pathname === "/api/portfolio/historical-equity") {
+        if (!env.BIRDEYE_API_KEY) return json({error:"BIRDEYE_API_KEY is not configured"},503);
+        const body = await request.json() as {walletAddress?:unknown;unixTime?:unknown};
+        const walletAddress = typeof body.walletAddress === "string" ? body.walletAddress.trim() : "";
+        const unixTime = body.unixTime;
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(walletAddress) || typeof unixTime !== "number" || !Number.isSafeInteger(unixTime) || unixTime <= 0) {
+          return json({error:"A valid walletAddress and Unix-second unixTime are required"},400);
+        }
+        const watched = await env.DB.prepare("SELECT wallet_address FROM wallet_watchlist WHERE wallet_address=? AND status='active'").bind(walletAddress).first();
+        if (!watched) return json({error:"Wallet must be in the active watchlist before historical valuation"},404);
+        const quote = await env.DB.prepare("SELECT value FROM risk_configuration WHERE key='base_quote_mint' AND enabled=1").first<{value:string}>();
+        if (!quote?.value) return json({error:"Configure base_quote_mint first"},409);
+        const result = await snapshotHistoricalPortfolioEquity(env.DB,walletAddress,quote.value,env.BIRDEYE_API_KEY,unixTime);
+        await audit(env.DB,"operator","HISTORICAL_PORTFOLIO_EQUITY",result);
         return json({ok:true,result});
       }
       if (request.method === "POST" && url.pathname === "/api/portfolio/equity") {
