@@ -8,7 +8,7 @@ const settings=[
  {key:"paper_simulated_slippage_bps",value:"50",enabled:1},{key:"paper_fee_bps",value:"10",enabled:1},
  {key:"paper_fixed_fee_quote",value:"0",enabled:1},{key:"paper_max_price_impact_fraction",value:"0.02",enabled:1}
 ];
-function database(rows:any[]=settings,counts:{activeWallets:number;qualifiedFollowedTraders:number;completeRiskStates:number;sourceDataReadyFollowed?:number}={activeWallets:0,qualifiedFollowedTraders:0,completeRiskStates:0},baseline:any=null,fills=0){
+function database(rows:any[]=settings,counts:{activeWallets:number;qualifiedFollowedTraders:number;completeRiskStates:number;sourceDataReadyFollowed?:number;plannedPaperOrders?:number;pendingSignalRetries?:number;terminalSignalsNotFinalized?:number}={activeWallets:0,qualifiedFollowedTraders:0,completeRiskStates:0},baseline:any=null,fills=0){
  const statements:string[]=[];
  const db={prepare:(sql:string)=>{
   statements.push(sql);
