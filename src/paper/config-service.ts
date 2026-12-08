@@ -1,9 +1,10 @@
 import type {PaperD1Database} from "../storage/d1-paper-store.js";
 import type {PaperCopyExecutionConfig} from "./copy-execution-service.js";
 import type {PaperPortfolioRiskLimits} from "../risk/paper-risk-gate.js";
+import type {PaperTokenSafetyPolicy} from "./token-safety-service.js";
 const REQUIRED=[
  "base_quote_mint","paper_initial_capital_quote","paper_max_quote_age_ms",
- "paper_simulated_slippage_bps","paper_fee_bps","paper_fixed_fee_quote","paper_max_price_impact_fraction","paper_source_equity_max_checkpoint_age_seconds","max_daily_loss_quote","max_portfolio_drawdown_fraction","max_total_open_exposure_quote","max_token_exposure_quote","max_trader_exposure_quote","max_position_exposure_quote","minimum_operating_reserve_quote"
+ "paper_simulated_slippage_bps","paper_fee_bps","paper_fixed_fee_quote","paper_max_price_impact_fraction","paper_source_equity_max_checkpoint_age_seconds","max_daily_loss_quote","max_portfolio_drawdown_fraction","max_total_open_exposure_quote","max_token_exposure_quote","max_trader_exposure_quote","max_position_exposure_quote","minimum_operating_reserve_quote","require_verified_tokens","minimum_token_organic_score","minimum_token_liquidity_usd","require_mint_authority_disabled","require_freeze_authority_disabled","maximum_top_holders_percentage","reject_provider_suspicious_flag","reject_transfer_fee_enabled","reject_mutable_metadata"
 ] as const;
 interface SettingRow {key:string;value:string;enabled:number}
 export interface PaperRuntimeConfiguration {
@@ -12,10 +13,11 @@ export interface PaperRuntimeConfiguration {
  execution:PaperCopyExecutionConfig;
  riskLimits:PaperPortfolioRiskLimits;
  sourceEquityMaxCheckpointAgeSeconds:number;
+ tokenSafetyPolicy:PaperTokenSafetyPolicy;
 }
 /** Paper mode is not ready unless every capital, quote, fee, slippage and quote-safety setting is explicit. */
 export async function loadPaperRuntimeConfiguration(db:PaperD1Database):Promise<PaperRuntimeConfiguration>{
- const result=await db.prepare("SELECT key,value,enabled FROM risk_configuration WHERE key IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+ const result=await db.prepare("SELECT key,value,enabled FROM risk_configuration WHERE key IN ("+REQUIRED.map(()=>"?").join(",")+")")
   .bind(...REQUIRED).all<SettingRow>();
  const settings=new Map((result.results??[]).map(row=>[row.key,row]));
  const missing=REQUIRED.filter(key=>!settings.has(key)||settings.get(key)?.enabled!==1);
@@ -40,7 +42,22 @@ export async function loadPaperRuntimeConfiguration(db:PaperD1Database):Promise<
  }
  const riskLimits:PaperPortfolioRiskLimits={maxDailyLossQuote:Number(value("max_daily_loss_quote")),maxPortfolioDrawdownFraction:Number(value("max_portfolio_drawdown_fraction")),maxTotalOpenExposureQuote:Number(value("max_total_open_exposure_quote")),maxTokenExposureQuote:Number(value("max_token_exposure_quote")),maxTraderExposureQuote:Number(value("max_trader_exposure_quote")),maxPositionExposureQuote:Number(value("max_position_exposure_quote")),minimumOperatingReserveQuote:Number(value("minimum_operating_reserve_quote"))};
  if(Object.entries(riskLimits).some(([key,number])=>!Number.isFinite(number)||number<0)||riskLimits.maxPortfolioDrawdownFraction>1)throw new Error("Stored paper portfolio risk limits failed validation");
+ const bool=(key:typeof REQUIRED[number]):boolean=>{const raw=value(key);if(raw!=="true"&&raw!=="false")throw new Error("Stored boolean setting "+key+" is invalid");return raw==="true";};
+ const tokenSafetyPolicy:PaperTokenSafetyPolicy={
+  jupiter:{
+   requireVerified:bool("require_verified_tokens"),minimumOrganicScore:Number(value("minimum_token_organic_score")),
+   minimumLiquidityUsd:Number(value("minimum_token_liquidity_usd")),requireMintAuthorityDisabled:bool("require_mint_authority_disabled"),
+   requireFreezeAuthorityDisabled:bool("require_freeze_authority_disabled"),maximumTopHoldersPercentage:Number(value("maximum_top_holders_percentage")),
+   rejectSuspiciousFlag:bool("reject_provider_suspicious_flag")
+  },
+  birdeye:{
+   requireMintAuthorityDisabled:bool("require_mint_authority_disabled"),requireFreezeAuthorityDisabled:bool("require_freeze_authority_disabled"),
+   maximumTopHoldersPercentage:Number(value("maximum_top_holders_percentage")),
+   rejectTransferFeeEnabled:bool("reject_transfer_fee_enabled"),rejectMutableMetadata:bool("reject_mutable_metadata")
+  }
+ };
  const sourceEquityMaxCheckpointAgeSeconds=Number(value("paper_source_equity_max_checkpoint_age_seconds"));
  if(!Number.isInteger(sourceEquityMaxCheckpointAgeSeconds)||sourceEquityMaxCheckpointAgeSeconds<1||sourceEquityMaxCheckpointAgeSeconds>3600)throw new Error("Stored source-equity checkpoint age failed validation");
- return {quoteMint,initialCash:{[quoteMint]:initialCapital},execution,riskLimits,sourceEquityMaxCheckpointAgeSeconds};
+ if(!Number.isFinite(tokenSafetyPolicy.jupiter.minimumOrganicScore)||tokenSafetyPolicy.jupiter.minimumOrganicScore<0||tokenSafetyPolicy.jupiter.minimumOrganicScore>100||!Number.isFinite(tokenSafetyPolicy.jupiter.minimumLiquidityUsd)||tokenSafetyPolicy.jupiter.minimumLiquidityUsd<0||!Number.isFinite(tokenSafetyPolicy.jupiter.maximumTopHoldersPercentage)||tokenSafetyPolicy.jupiter.maximumTopHoldersPercentage<0||tokenSafetyPolicy.jupiter.maximumTopHoldersPercentage>100)throw new Error("Stored token safety settings failed validation");
+ return {quoteMint,initialCash:{[quoteMint]:initialCapital},execution,riskLimits,sourceEquityMaxCheckpointAgeSeconds,tokenSafetyPolicy};
 }
