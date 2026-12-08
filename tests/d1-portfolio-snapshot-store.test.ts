@@ -39,7 +39,7 @@ describe("D1 portfolio snapshot store",()=>{
  it("rejects incomplete snapshots and corrupt stored rows",async()=>{
   const {db}=database({...row,holdings_json:"{}"});
   const store=new D1PortfolioSnapshotStore(db);
-  await expect(store.save({...snapshot,valuationComplete:false} as PortfolioEquitySnapshot)).rejects.toThrow("Only complete");
+  await expect(store.save({...snapshot,valuationComplete:false} as unknown as PortfolioEquitySnapshot)).rejects.toThrow("Only complete");
   await expect(store.getLatest("wallet","USDC")).rejects.toThrow("corrupt or incomplete");
  });
 });
