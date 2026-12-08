@@ -45,7 +45,7 @@ The workflow has a mandatory observe-only preflight: it refuses to upload unless
 
 ## Required deployment work
 
-1. Verify the production D1 schema contains all required tables. Migration 0018 is applied, but the database still has no migration-history baseline; document/reconcile that baseline before using Wrangler migrations.
+1. Verify the production D1 schema contains all required tables. Migration 0018 and migration 0019 are applied, but the database still has no migration-history baseline; document/reconcile that baseline before using Wrangler migrations. Migration 0019 removes the 100% upper bound from `trader_base_quote_performance.max_drawdown_fraction` so valid drawdowns beyond a full giveback remain measurable.
 2. Configure `ADMIN_TOKEN`, `HELIUS_API_KEY`, `JUPITER_API_KEY`, and `BIRDEYE_API_KEY` as Cloudflare Worker secrets. The source-sync workflow refuses deployment if any of these bindings are missing. Never put Worker secrets in repository source or chat; the separate `CLOUDFLARE_API_TOKEN` belongs only in GitHub Actions Secrets.
 
    From a trusted local terminal, run each command and enter its value at the prompt (do not append the value to the command):
