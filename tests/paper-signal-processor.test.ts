@@ -43,7 +43,7 @@ function context():PaperRuntimeContext{
  const riskLimits={maxDailyLossQuote:100,maxPortfolioDrawdownFraction:0.5,maxTotalOpenExposureQuote:1000,maxTokenExposureQuote:500,maxTraderExposureQuote:500,maxPositionExposureQuote:250,minimumOperatingReserveQuote:10};
  const quote={getReferencePrice:vi.fn(async(request:any)=>({side:request.side,tokenMint:request.tokenMint,quoteMint:request.quoteMint,referencePriceQuotePerToken:2,quoteTimestamp:nowSeconds*1000-100,receivedAt:nowSeconds*1000,priceImpactFraction:0.01,provider:"jupiter"}))};
  const runtime:any={store:{listFilledOrderRequests:vi.fn().mockResolvedValue([{traderAddress:"trader",request:{side:"buy",tokenMint:"TOKEN",quoteMint:"USDC"},fill:{token_quantity:5}}])},poisoned:false};
- return {runtime,configuration:{quoteMint:"USDC",initialCash:{USDC:500},execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:50,feeBps:10,fixedFeeQuote:0.001,maxPriceImpactFraction:0.05},riskLimits,sourceEquityMaxCheckpointAgeSeconds:3600,maxSignalAgeSeconds:900,tokenSafetyPolicy:{} as any},quotes:quote as any,tokenSafety:{evaluate:vi.fn()} as any};
+ return {runtime,configuration:{quoteMint:"USDC",initialCash:{USDC:500},execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:50,feeBps:10,fixedFeeQuote:0.001,maxPriceImpactFraction:0.05},riskLimits,sourceEquityMaxCheckpointAgeSeconds:3600,maxSignalAgeSeconds:900,tokenSafetyPolicy:{} as any},quotes:quote as any,tokenSafety:{evaluate:vi.fn()} as any,quoteConverter:{convert:vi.fn(async(amount:number)=>amount*100)} as any};
 }
 const sourceEquity={resolve:vi.fn().mockResolvedValue({equityQuote:1000,checkpointAt:1_700_000_000})} as any;
 beforeEach(()=>{
@@ -124,5 +124,18 @@ describe("paper source signal processor",()=>{
   expect(result.filled).toBe(1);
   expect(mocks.executeCopy).toHaveBeenCalledOnce();
   expect(mocks.executeCopy.mock.calls[0]![3].plan).toMatchObject({action:"sell"});
+ });
+
+ it("converts a non-base source quote into the configured base quote before proportional sizing",async()=>{
+  const sourceEvent={...event("buy"),quoteMint:"SOL",quoteAmount:0.5};
+  const memory=database({event:sourceEvent});
+  const runtimeContext=context();
+  const result=await processPaperCopySignals({db:memory.db,context:runtimeContext,sourceEquity,nowMs:nowSeconds*1000});
+  expect(result.filled).toBe(1);
+  expect(runtimeContext.quoteConverter.convert).toHaveBeenCalledWith(0.5,"SOL","USDC",nowSeconds);
+  expect(sourceEquity.resolve).toHaveBeenCalledWith(expect.objectContaining({quoteMint:"USDC"}),nowSeconds);
+  expect(mocks.executeCopy).toHaveBeenCalledWith(expect.anything(),expect.anything(),expect.anything(),expect.objectContaining({
+   quoteMint:"USDC",plan:expect.objectContaining({action:"buy",requestedNotionalQuote:50,allowedNotionalQuote:50})
+  }),expect.anything());
  });
 });
