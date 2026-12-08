@@ -8,7 +8,14 @@ const rows=[
  {key:"paper_simulated_slippage_bps",value:"75",enabled:1},
  {key:"paper_fee_bps",value:"20",enabled:1},
  {key:"paper_fixed_fee_quote",value:"0.001",enabled:1},
- {key:"paper_max_price_impact_fraction",value:"0.02",enabled:1}
+ {key:"paper_max_price_impact_fraction",value:"0.02",enabled:1},
+ {key:"max_daily_loss_quote",value:"50",enabled:1},
+ {key:"max_portfolio_drawdown_fraction",value:"0.2",enabled:1},
+ {key:"max_total_open_exposure_quote",value:"500",enabled:1},
+ {key:"max_token_exposure_quote",value:"100",enabled:1},
+ {key:"max_trader_exposure_quote",value:"200",enabled:1},
+ {key:"max_position_exposure_quote",value:"50",enabled:1},
+ {key:"minimum_operating_reserve_quote",value:"100",enabled:1}
 ];
 function database(resultRows:any[]){
  const db={prepare:vi.fn(()=>({bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:resultRows})}))} as unknown as PaperD1Database;
@@ -19,7 +26,8 @@ describe("paper runtime configuration",()=>{
   const config=await loadPaperRuntimeConfiguration(database(rows));
   expect(config).toEqual({
    quoteMint:rows[0]!.value,initialCash:{[rows[0]!.value]:1000},
-   execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:75,feeBps:20,fixedFeeQuote:0.001,maxPriceImpactFraction:0.02}
+   execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:75,feeBps:20,fixedFeeQuote:0.001,maxPriceImpactFraction:0.02},
+   riskLimits:{maxDailyLossQuote:50,maxPortfolioDrawdownFraction:0.2,maxTotalOpenExposureQuote:500,maxTokenExposureQuote:100,maxTraderExposureQuote:200,maxPositionExposureQuote:50,minimumOperatingReserveQuote:100}
   });
  });
  it("refuses to start when any required setting is missing or disabled",async()=>{
