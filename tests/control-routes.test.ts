@@ -19,6 +19,30 @@ function environment(){
 async function call(env:any,path:string,body:unknown={}){
  return worker.fetch(new Request("https://lonewolf"+path,{method:"POST",headers:{authorization:"Bearer test-admin-token","content-type":"application/json"},body:JSON.stringify(body)}),env as any);
 }
+describe("operator API authentication boundary",()=>{
+ it("fails protected controls closed when ADMIN_TOKEN is missing",async()=>{
+  const {env,writes}=environment();
+  const response=await worker.fetch(new Request("https://lonewolf/api/control/stop",{method:"POST"}),{...env,ADMIN_TOKEN:undefined} as any);
+  expect(response.status).toBe(503);
+  expect(writes).toEqual([]);
+ });
+ it("rejects an incorrect bearer token without writing state",async()=>{
+  const {env,writes}=environment();
+  const response=await worker.fetch(new Request("https://lonewolf/api/control/stop",{method:"POST",headers:{authorization:"Bearer incorrect"}}),env as any);
+  expect(response.status).toBe(401);
+  expect(writes).toEqual([]);
+ });
+ it("keeps the public health response to booleans and non-secret status",async()=>{
+  const {env}=environment();
+  const secured={...env,HELIUS_API_KEY:"helius-secret-value",JUPITER_API_KEY:"jupiter-secret-value",BIRDEYE_API_KEY:"birdeye-secret-value"};
+  const response=await worker.fetch(new Request("https://lonewolf/api/health"),secured as any);
+  const body=await response.text();
+  expect(response.status).toBe(200);
+  expect(body).not.toContain("secret-value");
+  expect(body).toContain("\\\"adminTokenConfigured\\\":true");
+ });
+});
+
 describe("global stop operator routes",()=>{
  it("engages the stop and wakes the active engine immediately",async()=>{
   const {env,writes,engineFetch}=environment();
