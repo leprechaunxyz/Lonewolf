@@ -27,7 +27,7 @@ export interface PaperFillRecord {
   realized_pnl_quote: number;
   filled_at: number;
 }
-export interface PaperReplayRecord {
+export export interface PaperReplayRecord {
   traderAddress:string;
   request: PaperOrderRequest;
   fill: PaperFillRecord;
