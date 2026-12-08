@@ -20,8 +20,7 @@ describe("paper readiness diagnostics",()=>{
   expect(report.ready).toBe(false);
   expect(report.mode).toBe("observe");
   expect(report.blockers).toContain("paper_mode_not_enabled");
-  expect(report.blockers).toContain("event_time_source_equity_precision_policy_unresolved");
-  expect(report.blockers).toContain("paper_signal_to_order_engine_not_integrated");
+  expect(report.blockers).toContain("global_stop_engaged_new_buys_paused");
  });
  it("identifies missing configuration, credentials, wallets and qualified traders",async()=>{
   const report=await evaluatePaperReadiness(database(settings.slice(0,2)),{heliusApiKeyConfigured:false,birdeyeApiKeyConfigured:false});
