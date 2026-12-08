@@ -33,9 +33,17 @@ Helius documents Parsed Events Scan pricing as 10 credits per request plus 1 cre
 - `POST /api/discovery/scan` — authenticated, read-only manual program scans. Requires `HELIUS_API_KEY`.
 - `GET /api/engine/status` — includes the last scheduled discovery result and any isolated discovery error.
 - `GET /api/discovery/wallets` — aggregated wallet evidence ranked by observed swap count, then distinct active days and recency. Each row includes program diversity, unique swap signatures, distinct UTC active days, swaps observed in the last 24 hours, first/last observation, and whether the wallet is already monitored. These are activity-quality indicators, not proof of profitability or identity.
+- `PATCH /api/watchlist` — operator-only status change for an existing wallet (`active`, `paused`, or `rejected`). The change is audited and wakes an active engine so the new status is applied promptly.
 
 No discovered address becomes a followed trader by this operation. The separate watchlist backfill and five-day performance qualification pipeline remains responsible for reconstructing and evaluating candidates.
 
 ## Precision and coverage limits
 
 A wallet's fee payer may be a relayer or bot rather than the human/operator behind a trade. Decoded signer roles are included when present, but protocol-specific account-role coverage varies. Discovery is therefore a candidate source, not proof of trader identity or skill. Candidates must pass history-integrity checks, five-day performance qualification, trader-risk disqualification, and portfolio risk controls before any follow decision.
+
+## Watchlist lifecycle
+
+- `active` wallets are eligible for candidate qualification and following, subject to the full five-day and lifetime-risk gates.
+- `paused` and `rejected` wallets are excluded from qualification/following. They remain in Helius ingestion so source sells can still be observed for existing copied inventory; the paper signal processor skips new buys for their demoted profiles while allowing risk-reducing sells.
+- Reactivating a wallet returns it to the qualification pipeline; it is not automatically followed. The engine is woken after an operator status change when it is already active.
+- Removing a wallet entirely is intentionally not exposed as a dashboard action because the system must not silently abandon source-exit monitoring for copied positions.
