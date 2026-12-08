@@ -24,6 +24,7 @@ describe("PaperExecutor", () => {
     paper.execute(base);
     paper.execute(base);
     expect(paper.snapshot().fills).toHaveLength(1);
+    expect(() => paper.execute({ ...base, tokenQuantity: 9 })).toThrow(/different order request/);
   });
 
   it("rejects stale prices and insufficient paper cash", () => {
