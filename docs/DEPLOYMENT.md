@@ -20,7 +20,8 @@
 - Worker: `lonewolf-operator`
 - Worker URL: https://lonewolf-operator.leprechaunxyz.workers.dev
 - Migrations `0001_initial.sql` and `0002_ingestion_and_paper.sql` have been applied to this D1 database.
-- Worker is deployed with the D1 binding named `DB`.
+- Worker is deployed with D1 binding `DB` and SQLite-backed Durable Object namespace `LoneWolfEngine` bound as `ENGINE`.
+- The Durable Object runs bounded observe-mode wallet ingestion on a 15-minute alarm after the operator starts it from the dashboard.
 - Worker has no `ADMIN_TOKEN` secret yet. All protected API routes fail closed with HTTP 503 until you set one.
 
 ## One required operator action
