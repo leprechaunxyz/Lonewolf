@@ -115,7 +115,10 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    const idempotencyKey="paper:"+row.event_id+":attempt:"+attempt;
    const executed=await executePaperCopyPlan(context.runtime,context.quotes,context.tokenSafety,{
     traderAddress:row.wallet_address,idempotencyKey,tokenMint:event.tokenMint,quoteMint:baseQuoteMint,plan,
-    ...(riskSnapshot?{riskSnapshot,riskLimits:context.configuration.riskLimits,globalStopEngaged:executionStopEngaged}:{})
+    ...(riskSnapshot?{riskSnapshot,riskLimits:context.configuration.riskLimits,globalStopEngaged:executionStopEngaged,readGlobalStop:async()=>{
+     const latest=await db.prepare("SELECT value FROM app_settings WHERE key='trading_paused'").first<GlobalStopRow>();
+     return latest?.value!=="0";
+    }}:{})
    },context.configuration.execution);
    if(executed.status==="skipped"){await skip(db,row.event_id,attempt,executed.reason);result.skipped++;continue;}
    await saveStatus(db,row.event_id,attempt,"filled",null);await markProcessed(db,row.event_id);result.filled++;
