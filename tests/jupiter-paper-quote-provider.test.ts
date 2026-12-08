@@ -37,7 +37,13 @@ describe("Jupiter paper quote provider",()=>{
   await provider.getReferencePrice({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",amount:1.0000009});
   expect(quotes.getQuote).toHaveBeenCalledWith({inputMint:"USDC",outputMint:"TOKEN",amount:"1000000"});
  });
+
+ it("rejects a quote whose input amount differs from the requested notional",async()=>{
+  const {provider}=providerFor("buy",{inAmount:"999999",outAmount:"5000000",priceImpactPct:"0.01"});
+  await expect(provider.getReferencePrice({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",amount:1})).rejects.toThrow("does not match the requested");
+ });
 });
+
 
 function providerFor(side:"buy"|"sell",quoteResult:any){
  const tokens={getTokenByMint:vi.fn(async(mint:string)=>({id:mint,decimals:6}))} as unknown as JupiterTokenClient;
