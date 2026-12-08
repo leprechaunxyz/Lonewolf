@@ -21,6 +21,8 @@ export class D1EventStore {
       event.eventId, provider, event.signature, event.slot, event.eventIndex,
       event.classification, JSON.stringify(event), event.walletAddress
     ).run();
+    await this.db.prepare("UPDATE ingestion_events SET wallet_address=? WHERE event_id=? AND wallet_address IS NULL")
+      .bind(event.walletAddress,event.eventId).run();
     return (result.meta?.changes ?? 0) > 0 ? "inserted" : "duplicate";
   }
 
