@@ -3,7 +3,7 @@ import type {PaperCopyExecutionConfig} from "./copy-execution-service.js";
 import type {PaperPortfolioRiskLimits} from "../risk/paper-risk-gate.js";
 import type {PaperTokenSafetyPolicy} from "./token-safety-service.js";
 const REQUIRED=[
- "base_quote_mint","paper_initial_capital_quote","paper_max_quote_age_ms",
+ "base_quote_mint","paper_initial_capital_quote","paper_max_quote_age_ms","paper_max_signal_age_seconds",
  "paper_simulated_slippage_bps","paper_fee_bps","paper_fixed_fee_quote","paper_max_price_impact_fraction","paper_source_equity_max_checkpoint_age_seconds","max_daily_loss_quote","max_portfolio_drawdown_fraction","max_total_open_exposure_quote","max_token_exposure_quote","max_trader_exposure_quote","max_position_exposure_quote","minimum_operating_reserve_quote","require_verified_tokens","minimum_token_organic_score","minimum_token_liquidity_usd","require_mint_authority_disabled","require_freeze_authority_disabled","maximum_top_holders_percentage","reject_provider_suspicious_flag","reject_transfer_fee_enabled","reject_mutable_metadata"
 ] as const;
 interface SettingRow {key:string;value:string;enabled:number}
@@ -13,6 +13,7 @@ export interface PaperRuntimeConfiguration {
  execution:PaperCopyExecutionConfig;
  riskLimits:PaperPortfolioRiskLimits;
  sourceEquityMaxCheckpointAgeSeconds:number;
+ maxSignalAgeSeconds:number;
  tokenSafetyPolicy:PaperTokenSafetyPolicy;
 }
 /** Paper mode is not ready unless every capital, quote, fee, slippage and quote-safety setting is explicit. */
@@ -57,7 +58,9 @@ export async function loadPaperRuntimeConfiguration(db:PaperD1Database):Promise<
   }
  };
  const sourceEquityMaxCheckpointAgeSeconds=Number(value("paper_source_equity_max_checkpoint_age_seconds"));
+ const maxSignalAgeSeconds=Number(value("paper_max_signal_age_seconds"));
  if(!Number.isInteger(sourceEquityMaxCheckpointAgeSeconds)||sourceEquityMaxCheckpointAgeSeconds<1||sourceEquityMaxCheckpointAgeSeconds>3600)throw new Error("Stored source-equity checkpoint age failed validation");
  if(!Number.isFinite(tokenSafetyPolicy.jupiter.minimumOrganicScore)||tokenSafetyPolicy.jupiter.minimumOrganicScore<0||tokenSafetyPolicy.jupiter.minimumOrganicScore>100||!Number.isFinite(tokenSafetyPolicy.jupiter.minimumLiquidityUsd)||tokenSafetyPolicy.jupiter.minimumLiquidityUsd<0||!Number.isFinite(tokenSafetyPolicy.jupiter.maximumTopHoldersPercentage)||tokenSafetyPolicy.jupiter.maximumTopHoldersPercentage<0||tokenSafetyPolicy.jupiter.maximumTopHoldersPercentage>100)throw new Error("Stored token safety settings failed validation");
- return {quoteMint,initialCash:{[quoteMint]:initialCapital},execution,riskLimits,sourceEquityMaxCheckpointAgeSeconds,tokenSafetyPolicy};
+ if(!Number.isSafeInteger(maxSignalAgeSeconds)||maxSignalAgeSeconds<60||maxSignalAgeSeconds>432000)throw new Error("Stored paper signal age setting failed validation");
+ return {quoteMint,initialCash:{[quoteMint]:initialCapital},execution,riskLimits,sourceEquityMaxCheckpointAgeSeconds,maxSignalAgeSeconds,tokenSafetyPolicy};
 }
