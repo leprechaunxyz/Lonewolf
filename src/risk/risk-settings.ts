@@ -4,7 +4,7 @@ export type RiskSettingKey =
   | "max_daily_loss_quote" | "max_portfolio_drawdown_fraction"
   | "max_total_open_exposure_quote" | "max_token_exposure_quote"
   | "max_trader_exposure_quote" | "max_position_exposure_quote" | "minimum_net_profit_quote"
-  | "minimum_operating_reserve_quote" | "profit_sweep_threshold_quote" | "profit_sweep_amount_quote"
+  | "minimum_operating_reserve_quote" | "profit_sweep_threshold_quote" | "profit_sweep_amount_quote" | "paper_initial_capital_quote"
   | "scoring_weight_return" | "scoring_weight_win_rate" | "scoring_weight_profit_factor"
   | "scoring_weight_drawdown" | "scoring_weight_sample_reliability"
   | "target_return_fraction" | "target_profit_factor" | "target_maximum_drawdown_fraction"
@@ -36,6 +36,7 @@ const numericRules: Record<NumericRiskSettingKey, {min:number;max?:number;intege
   max_position_exposure_quote:{min:0.00000001},
   minimum_net_profit_quote:{min:0},
   minimum_operating_reserve_quote:{min:0},
+  paper_initial_capital_quote:{min:0.00000001},
   profit_sweep_threshold_quote:{min:0.00000001},
   profit_sweep_amount_quote:{min:0.00000001},
   scoring_weight_return:{min:0,max:1},
@@ -89,6 +90,7 @@ export const RISK_SETTING_DESCRIPTIONS:Record<RiskSettingKey,string>={
   max_position_exposure_quote:"Maximum notional for one copied position.",
   minimum_net_profit_quote:"Minimum five-day net PnL required for candidate qualification, in the base quote asset.",
   minimum_operating_reserve_quote:"Cash reserve that orders and profit sweeps must preserve.",
+  paper_initial_capital_quote:"Starting paper cash balance in the selected base quote. Freeze this once paper fills exist.",
   profit_sweep_threshold_quote:"Realized net-profit threshold that makes a withdrawal eligible.",
   profit_sweep_amount_quote:"Maximum configured amount for an automatic profit sweep.",
   scoring_weight_return:"Candidate score weight for return. All five weights must sum to 1.",
