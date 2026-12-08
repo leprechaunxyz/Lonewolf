@@ -1,0 +1,35 @@
+import {describe,expect,it,vi} from "vitest";
+import {evaluatePaperReadiness} from "../src/paper/readiness-service.js";
+import type {D1QueryBinding} from "../src/worker/helius-service.js";
+const settings=[
+ {key:"mode",value:"observe",enabled:1},{key:"base_quote_mint",value:"USDC",enabled:1},
+ {key:"paper_initial_capital_quote",value:"100",enabled:1},{key:"paper_max_quote_age_ms",value:"5000",enabled:1},
+ {key:"paper_simulated_slippage_bps",value:"50",enabled:1},{key:"paper_fee_bps",value:"10",enabled:1},
+ {key:"paper_fixed_fee_quote",value:"0",enabled:1},{key:"paper_max_price_impact_fraction",value:"0.02",enabled:1}
+];
+function database(rows:any[]=settings,counts={activeWallets:0,qualifiedFollowedTraders:0,completeRiskStates:0}){
+ const db={prepare:(sql:string)=>{
+  const stmt:any={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:rows}),first:vi.fn().mockImplementation(async()=>({count:sql.includes("wallet_watchlist")?counts.activeWallets:sql.includes("trader_profiles")?counts.qualifiedFollowedTraders:counts.completeRiskStates}))};
+  return stmt;
+ }} as unknown as D1QueryBinding;
+ return db;
+}
+describe("paper readiness diagnostics",()=>{
+ it("reports the explicit blockers without pretending paper mode is ready",async()=>{
+  const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true});
+  expect(report.ready).toBe(false);
+  expect(report.mode).toBe("observe");
+  expect(report.blockers).toContain("paper_mode_not_enabled");
+  expect(report.blockers).toContain("event_time_source_equity_precision_policy_unresolved");
+  expect(report.blockers).toContain("paper_signal_to_order_engine_not_integrated");
+ });
+ it("identifies missing configuration, credentials, wallets and qualified traders",async()=>{
+  const report=await evaluatePaperReadiness(database(settings.slice(0,2)),{heliusApiKeyConfigured:false,birdeyeApiKeyConfigured:false});
+  expect(report.missingSettings.length).toBeGreaterThan(0);
+  expect(report.blockers).toContain("paper_execution_configuration_incomplete");
+  expect(report.blockers).toContain("helius_api_key_missing");
+  expect(report.blockers).toContain("birdeye_api_key_missing_for_hourly_source_equity");
+  expect(report.blockers).toContain("no_active_source_wallets");
+  expect(report.blockers).toContain("no_qualified_followed_traders");
+ });
+});
