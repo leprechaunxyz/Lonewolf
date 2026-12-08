@@ -7,6 +7,7 @@ export interface ProgramDiscoveryScanOptions {
  maxPagesPerProgram:number;
  maxScannedTransactions?:number;
  programs?:readonly SolanaSwapProgram[];
+ paginationTokens?:Record<string,string>;
 }
 export interface ProgramDiscoveryScanResult {
  programsScanned:number;
@@ -16,6 +17,7 @@ export interface ProgramDiscoveryScanResult {
  creditsCharged:number;
  complete:boolean;
  pendingPrograms:string[];
+ paginationTokens:Record<string,string>;
  evidence:DiscoveredWalletEvidence[];
 }
 export async function scanSolanaSwapPrograms(
@@ -26,9 +28,9 @@ export async function scanSolanaSwapPrograms(
  const maxScannedTransactions=options.maxScannedTransactions??10_000;
  if(!Number.isInteger(maxScannedTransactions)||maxScannedTransactions<1||maxScannedTransactions>10_000)throw new RangeError("maxScannedTransactions must be between 1 and 10000");
  const programs=options.programs??SOLANA_SWAP_PROGRAMS;
- const result:ProgramDiscoveryScanResult={programsScanned:0,pagesScanned:0,scannedTransactions:0,matchedTransactions:0,creditsCharged:0,complete:true,pendingPrograms:[],evidence:[]};
+ const result:ProgramDiscoveryScanResult={programsScanned:0,pagesScanned:0,scannedTransactions:0,matchedTransactions:0,creditsCharged:0,complete:true,pendingPrograms:[],paginationTokens:{},evidence:[]};
  for(const program of programs){
-  let paginationToken:string|undefined,programComplete=false;
+  let paginationToken:string|undefined=options.paginationTokens?.[program.id],programComplete=false;
   for(let pageNumber=0;pageNumber<options.maxPagesPerProgram;pageNumber++){
    const matchProgram:Record<string,unknown>={programId:program.id,...(program.instructions?{instructions:program.instructions}:{})};
    const page:HeliusScanPage=await client.scanAddress({
@@ -45,7 +47,7 @@ export async function scanSolanaSwapPrograms(
    if(!paginationToken){programComplete=true;break;}
   }
   result.programsScanned++;
-  if(!programComplete){result.complete=false;result.pendingPrograms.push(program.id);}
+  if(!programComplete){result.complete=false;result.pendingPrograms.push(program.id);if(paginationToken)result.paginationTokens[program.id]=paginationToken;}
  }
  const unique=new Map<string,DiscoveredWalletEvidence>();
  for(const evidence of result.evidence){
