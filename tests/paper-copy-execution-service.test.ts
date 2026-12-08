@@ -35,4 +35,10 @@ describe("paper copy execution service",()=>{
   await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:3",tokenMint:"TOKEN",quoteMint:"USDC",plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact");
   await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:4",tokenMint:"TOKEN",quoteMint:"USDC",plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},{...config,maxPriceImpactFraction:2})).rejects.toThrow("explicitly configured");
  });
+
+ it("blocks a paper order when Jupiter omits price impact",async()=>{
+  const rt=runtime(),quotes=provider(null);
+  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:5",tokenMint:"TOKEN",quoteMint:"USDC",plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact is unavailable");
+  expect(rt.store.createOrder).not.toHaveBeenCalled();
+ });
 });
