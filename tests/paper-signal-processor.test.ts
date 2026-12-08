@@ -30,7 +30,7 @@ function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;
     return null;
    },
    async all<T>(){
-    if(sql.includes("FROM ingestion_events"))return {results:[{event_id:row.eventId,wallet_address:row.walletAddress,slot:row.slot,event_index:row.eventIndex,payload_json:JSON.stringify(row),trader_status:options.traderStatus??(row.side==="sell"?"disqualified":"following"),qualification_status:options.qualificationStatus??(row.side==="sell"?null:"qualified")}] as T[]};
+    if(sql.includes("FROM ingestion_events")){if(options.traderStatus==="rejected"&&!sql.includes("'rejected'"))return {results:[] as T[]};return {results:[{event_id:row.eventId,wallet_address:row.walletAddress,slot:row.slot,event_index:row.eventIndex,payload_json:JSON.stringify(row),trader_status:options.traderStatus??(row.side==="sell"?"disqualified":"following"),qualification_status:options.qualificationStatus??(row.side==="sell"?null:"qualified")}] as T[]};}
     if(sql.includes("FROM trade_ledger WHERE trader_address"))return {results:(options.sourceRows??[{side:"buy",quantity:10}]) as T[]};
     return {results:[] as T[]};
    },
