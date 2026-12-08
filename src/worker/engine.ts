@@ -75,7 +75,7 @@ export class LoneWolfEngine {
         const result=await runWatchlistBackfill(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,2);
         backfillResult=result;
         await this.state.storage.put("lastRun",result);
-        if(result.errors.length>0){
+        if(Array.isArray(result.errors)&&result.errors.length>0){
           corePipelineHealthy=false;
           await this.state.storage.put("lastBackfillError",result.errors.length+" wallet backfill error(s): "+result.errors.slice(0,3).map(item=>item.walletAddress+": "+item.error).join(" | "));
         }else{
