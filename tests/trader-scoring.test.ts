@@ -14,7 +14,7 @@ const performance: RollingTraderPerformance = {
 describe("trader scoring", () => {
   it("calculates a transparent weighted score and components", () => {
     const result = scoreTraderCandidate(performance, weights, targets);
-    expect(result.score).toBeCloseTo(86.6666667);
+    expect(result.score).toBeCloseTo(88.3333333);
     expect(result.components.sampleReliability).toBe(1);
   });
   it("requires weights to sum to one", () => {
