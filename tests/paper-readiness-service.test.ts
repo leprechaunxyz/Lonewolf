@@ -17,7 +17,7 @@ function database(rows:any[]=settings,counts={activeWallets:0,qualifiedFollowedT
 }
 describe("paper readiness diagnostics",()=>{
  it("reports the explicit blockers without pretending paper mode is ready",async()=>{
-  const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true});
+  const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
   expect(report.ready).toBe(false);
   expect(report.mode).toBe("observe");
   expect(report.blockers).toContain("paper_mode_not_enabled");
@@ -36,7 +36,13 @@ describe("paper readiness diagnostics",()=>{
  it("blocks paper readiness if the frozen quote or starting capital no longer matches",async()=>{
   const rows=[...settings,{key:"paper_source_equity_max_checkpoint_age_seconds",value:"3600",enabled:1}];
   const baseline={quote_mint:"OTHER",initial_capital_quote:100};
-  const report=await evaluatePaperReadiness(database(rows,{activeWallets:1,qualifiedFollowedTraders:1,completeRiskStates:1},baseline,5),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true});
+  const report=await evaluatePaperReadiness(database(rows,{activeWallets:1,qualifiedFollowedTraders:1,completeRiskStates:1},baseline,5),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
   expect(report.blockers).toContain("paper_runtime_baseline_mismatch");
+ });
+
+ it("reports an inactive Durable Object engine as a readiness blocker",async()=>{
+  const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:false});
+  expect(report.blockers).toContain("background_engine_not_active");
+  expect(report.engineActive).toBe(false);
  });
 });
