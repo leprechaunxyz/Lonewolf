@@ -19,7 +19,7 @@ export async function rebalanceFollowingTraders(db:D1QueryBinding):Promise<Follo
  if(!quote?.value||!limit?.value)return {configured:false,reason:"base_quote_mint_or_max_active_traders_not_configured",quoteMint:quote?.value??null,maximum:null,eligible:0,selected:[],demoted:[]};
  const maximum=Number(limit.value);
  if(!Number.isInteger(maximum)||maximum<1||maximum>20)throw new Error("max_active_traders is invalid");
- const rows=(await db.prepare("SELECT p.address,p.status,p.qualification_status,p.score,p.rolling_net_pnl,p.completed_trades,r.disqualified,r.history_complete FROM trader_profiles p LEFT JOIN trader_risk_state r ON r.wallet_address=p.address AND r.quote_mint=? WHERE p.quote_mint=? AND p.status IN ('candidate','following')").bind(quote.value,quote.value).all<CandidateRow>()).results??[];
+ const rows=(await db.prepare("SELECT p.address,p.status,p.qualification_status,p.score,p.rolling_net_pnl,p.completed_trades,r.disqualified,r.history_complete FROM trader_profiles p LEFT JOIN trader_base_quote_risk_state r ON r.wallet_address=p.address AND r.base_quote_mint=? WHERE p.quote_mint=? AND p.status IN ('candidate','following')").bind(quote.value,quote.value).all<CandidateRow>()).results??[];
  const selection=selectFollowingTraders(rows.map(row=>({
   address:row.address,status:row.status,qualification_status:row.qualification_status,
   score:row.score,rolling_net_pnl:row.rolling_net_pnl,completed_trades:row.completed_trades,
