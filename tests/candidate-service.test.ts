@@ -12,7 +12,7 @@ const settings=[
 ].map(([key,value])=>({key,value}));
 
 function makeDb(configured=true,riskState:any={history_complete:1,disqualified:0,disqualification_reasons:"[]"},performanceAgeSeconds=0,valuationComplete=1){
- const writes:Array<{sql:string;values:unknown[]}>=[],windowEnd=Math.floor(Date.now()/1000)-performanceAgeSeconds,performance={wallet_address:"wallet",quote_mint:quote,window_start:windowEnd-5*24*60*60,window_end:windowEnd,completed_trades:10,wins:7,losses:3,win_rate:0.7,gross_pnl_quote:15,net_pnl_quote:12,fees_quote:3,profit_factor:2,max_drawdown_quote:2,max_drawdown_fraction:0.1,consecutive_losses:0,average_return_fraction:0.15};
+ const writes:Array<{sql:string;values:unknown[]}>=[],windowEnd=Math.floor(Date.now()/1000)-performanceAgeSeconds,performance={wallet_address:"wallet",base_quote_mint:quote,valuation_complete:valuationComplete,unpriced_quote_mints_json:valuationComplete?"[]":JSON.stringify(["So11111111111111111111111111111111111111112"]),window_start:windowEnd-5*24*60*60,window_end:windowEnd,completed_trades:10,wins:7,losses:3,win_rate:0.7,gross_pnl_quote:15,net_pnl_quote:12,fees_quote:3,profit_factor:2,max_drawdown_quote:2,max_drawdown_fraction:0.1,consecutive_losses:0,average_return_fraction:0.15};
  const db={prepare:(sql:string)=>{
   let values:unknown[]=[];const stmt={
    bind(...args:unknown[]){values=args;return stmt;},
