@@ -9,6 +9,7 @@ const configRows=[
  {key:"paper_fee_bps",value:"20",enabled:1},
  {key:"paper_fixed_fee_quote",value:"0.001",enabled:1},
  {key:"paper_max_price_impact_fraction",value:"0.02",enabled:1},
+ {key:"paper_source_equity_max_checkpoint_age_seconds",value:"300",enabled:1},
  {key:"max_daily_loss_quote",value:"50",enabled:1},
  {key:"max_portfolio_drawdown_fraction",value:"0.2",enabled:1},
  {key:"max_total_open_exposure_quote",value:"500",enabled:1},
