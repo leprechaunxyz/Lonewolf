@@ -9,7 +9,7 @@
 - The Worker script was deployed earlier with an observe-only implementation. It is **not synchronized with the current GitHub source**, which now includes a paper signal processor. Do not assume the deployed Worker runs the paper engine.
 - The account currently has no workers.dev subdomain enabled for this Worker and no custom Worker domain route. There is no verified public dashboard URL.
 - The protected API requires an `ADMIN_TOKEN`; the secret has not been configured in the current deployment record. Protected routes should remain fail-closed.
-- The D1 database contains the current paper order/fill, risk, discovery, event-time equity, and paper signal retry tables. Migrations 0014, 0015, and 0016 were applied directly through the D1 API on 8 December 2026. Migration 0016 adds the immutable paper runtime baseline.
+- The D1 database contains the current paper order/fill, risk, discovery, event-time equity, and paper signal retry tables. Migrations 0014–0017 were applied directly through the D1 API on 8 December 2026. Migration 0016 adds the immutable paper runtime baseline; migration 0017 scopes normalized event IDs to the source wallet to prevent transaction collisions.
 - The database has no `d1_migrations` history table. Do not run `wrangler d1 migrations apply` against this existing database until the baseline and already-applied migrations have been reconciled. Blindly applying the full migration directory could fail or duplicate schema changes.
 
 ## Current source-code capabilities
