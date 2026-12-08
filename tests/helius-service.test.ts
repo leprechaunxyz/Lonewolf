@@ -17,7 +17,7 @@ describe("watchlist backfill exit monitoring",()=>{
    };
    return statement;
   }} as unknown as D1QueryBinding;
-  const fetchMock=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({data:[],paginationToken:null}),{status:200}));
+  const fetchMock=vi.fn<typeof fetch>().mockImplementation(async()=>new Response(JSON.stringify({data:[],paginationToken:null}),{status:200}));
   vi.stubGlobal("fetch",fetchMock);
   const result=await runWatchlistBackfill(db,"test-key",1700000200,1);
   expect(queries.some(sql=>sql.includes("wallet_watchlist")&&sql.includes("status IN ('active','paused','rejected')"))).toBe(true);
