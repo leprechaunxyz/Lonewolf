@@ -46,6 +46,11 @@ export class LoneWolfEngine {
       await this.state.storage.deleteAlarm();
       return this.json({ok:true,message:"Background ingestion stopped.",...(await this.status())});
     }
+    if (request.method === "POST" && url.pathname === "/wake") {
+      if(!(await this.state.storage.get<boolean>("active")))return this.json({ok:false,error:"Background engine is not active"},409);
+      await this.state.storage.setAlarm(Date.now()+1000);
+      return this.json({ok:true,message:"Background engine scheduled to run immediately after the operating-mode change."});
+    }
     return this.json({error:"Not found"},404);
   }
 
