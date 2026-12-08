@@ -352,8 +352,10 @@ export default {
         let engineWake:unknown=null;
         try{const id=env.ENGINE.idFromName("primary");const response=await env.ENGINE.get(id).fetch(new Request("https://engine/wake",{method:"POST"}));engineWake=await response.json();}
         catch(error){engineWake={ok:false,error:error instanceof Error?error.message:"Engine wake request failed"};}
-        const mode=await env.DB.prepare("SELECT value FROM risk_configuration WHERE key='mode' AND enabled=1").first<{value:string}>();
-        return json({ ok: true, message: "Pause cleared in "+(mode?.value??"observe")+" mode. Live execution remains unavailable.",engineWake });
+        let modeValue="observe";
+        try{modeValue=(await env.DB.prepare("SELECT value FROM risk_configuration WHERE key='mode' AND enabled=1").first<{value:string}>())?.value??"observe";}
+        catch{modeValue="mode status unavailable";}
+        return json({ ok: true, message: "Pause cleared in "+modeValue+" mode. Live execution remains unavailable.",engineWake });
       }
       return json({ error: "Not found" }, 404);
     } catch (error) {
