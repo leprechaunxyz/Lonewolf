@@ -39,7 +39,7 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
   const riskState=await db.prepare("SELECT history_complete,disqualified,disqualification_reasons FROM trader_risk_state WHERE wallet_address=? AND quote_mint=?")
    .bind(address,quoteMint).first<TraderRiskStateRow>();
   if(!riskState||riskState.history_complete!==1){
-   await db.prepare("UPDATE trader_profiles SET qualification_status='unscored',qualification_reason='trader_risk_history_incomplete',quote_mint=?,updated_at=datetime('now') WHERE address=?")
+   await db.prepare("UPDATE trader_profiles SET status=CASE WHEN status='following' THEN 'candidate' ELSE status END,qualification_status='unscored',qualification_reason='trader_risk_history_incomplete',quote_mint=?,updated_at=datetime('now') WHERE address=?")
     .bind(quoteMint,address).run();
    result.unscored++;continue;
   }
