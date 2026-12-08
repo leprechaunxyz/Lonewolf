@@ -87,11 +87,15 @@ export async function runWatchlistBackfill(
               return undefined;
             }
           });
-          if (normalized.event) {
-            const saved = await store.saveEvent("helius", normalized.event);
-            if (saved === "inserted") result.normalizedEvents += 1;
-            if (normalized.acceptedAsTrade && saved === "inserted") result.acceptedTrades += 1;
+          if (!normalized.event) {
+            result.errors.push({walletAddress:wallet.wallet_address,error:normalized.reason});
+            await db.prepare("INSERT INTO wallet_history_integrity(wallet_address,status,reason,updated_at) VALUES(?,'incomplete',?,datetime('now')) ON CONFLICT(wallet_address) DO UPDATE SET status='incomplete',reason=excluded.reason,updated_at=datetime('now')")
+              .bind(wallet.wallet_address,normalized.reason).run();
+            continue;
           }
+          const saved = await store.saveEvent("helius", normalized.event);
+          if (saved === "inserted") result.normalizedEvents += 1;
+          if (normalized.acceptedAsTrade && saved === "inserted") result.acceptedTrades += 1;
         }
 
         cursor = response.paginationToken ?? null;
