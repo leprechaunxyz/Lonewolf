@@ -1,6 +1,7 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
-const mocks=vi.hoisted(()=>({executeCopy:vi.fn()}));
+const mocks=vi.hoisted(()=>({executeCopy:vi.fn(),buildRisk:vi.fn()}));
 vi.mock("../src/paper/copy-execution-service.js",()=>({executePaperCopyPlan:mocks.executeCopy}));
+vi.mock("../src/paper/risk-snapshot-service.js",()=>({buildPaperRiskSnapshot:mocks.buildRisk}));
 import {processPaperCopySignals} from "../src/paper/signal-processor.js";
 import type {WalletActivityEvent} from "../src/ingestion/events.js";
 import type {D1QueryBinding} from "../src/worker/helius-service.js";
@@ -47,6 +48,8 @@ function context():PaperRuntimeContext{
 const sourceEquity={resolve:vi.fn().mockResolvedValue({equityQuote:1000,checkpointAt:1_700_000_000})} as any;
 beforeEach(()=>{
  mocks.executeCopy.mockReset();
+ mocks.buildRisk.mockReset();
+ mocks.buildRisk.mockResolvedValue({snapshot:{equityQuote:500,cashQuote:500,dailyNetPnlQuote:0,peakEquityQuote:500,totalOpenExposureQuote:0,tokenOpenExposureQuote:0,traderOpenExposureQuote:0,positionOpenExposureQuote:0}});
  mocks.executeCopy.mockResolvedValue({status:"filled",fill:{idempotencyKey:"paper",mode:"paper"},quote:{}});
  sourceEquity.resolve.mockReset();
  sourceEquity.resolve.mockResolvedValue({equityQuote:1000,checkpointAt:1_700_000_000});
