@@ -74,6 +74,6 @@ describe("paper source signal processor",()=>{
   expect(result.retried).toBe(1);
   expect(result.errors[0]?.error).toContain("temporarily unavailable");
   expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(false);
-  expect(memory.calls.some(c=>c.sql.includes("INSERT INTO paper_signal_attempts")&&c.sql.includes("VALUES(?,?,?,'retry'")&&String(c.args[3]).includes("temporarily unavailable"))).toBe(true);
+  expect(memory.calls.some(c=>c.sql.includes("INSERT INTO paper_signal_attempts")&&c.sql.includes("status='retry'")&&String(c.args[3]).includes("temporarily unavailable"))).toBe(true);
  });
 });
