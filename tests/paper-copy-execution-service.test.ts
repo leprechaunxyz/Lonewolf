@@ -65,7 +65,7 @@ describe("paper copy execution service",()=>{
 
  it("allows a risk-reducing partial sell without buy-risk context",async()=>{
   const rt=runtime();
-  rt.executor.execute({idempotencyKey:"seed-position",side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",tokenQuantity:2,referencePriceQuote:2,quoteTimestamp:100,now:110,maxQuoteAgeMs:1000,simulatedSlippageBps:0,feeQuote:0.1});
+  rt.executor.execute({idempotencyKey:"seed-position",side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",tokenQuantity:2,referencePriceQuote:2,quoteTimestamp:100,now:110,maxQuoteAgeMs:1000,simulatedSlippageBps:0,feeQuote:0.1},"trader");
   const quotes=provider();
   const result=await executePaperCopyPlan(rt,quotes,safety(),{traderAddress:"trader",idempotencyKey:"sig:8",tokenMint:"TOKEN",quoteMint:"USDC",plan:{action:"sell",tokenQuantity:1,sourceExitFraction:0.5}},config);
   expect(result.status).toBe("filled");
