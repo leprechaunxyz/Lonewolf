@@ -21,7 +21,7 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 - Paper mode is available only after explicit operator configuration. The global stop starts engaged and blocks new buys until explicitly resumed; risk-reducing sells remain permitted.
 - Profit-sweep eligibility planner with realized-profit, reserve, allowlist, authorization, and duplicate-trigger guards; no transfer executor.
 - Cloudflare D1 schema and repositories for watchlists, ingestion events/checkpoints, positions, paper orders/fills, source-equity valuation, paper signal retries, risk settings, audit log, and sweep records.
-- Durable Object engine source supports recurring 15-minute ingestion/reconstruction and invokes paper signal processing only when the operator explicitly selects paper mode.
+- Durable Object engine source uses a 15-minute observe interval and a 1-minute interval only in explicitly enabled paper mode; paper signals still expire at the configured maximum age.
 - Mobile-friendly operator dashboard source with wallet discovery queue, trader/position views, risk settings, audit history, and emergency controls.
 - GitHub Actions typecheck and unit-test workflow.
 
