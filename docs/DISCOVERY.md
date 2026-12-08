@@ -46,5 +46,5 @@ A wallet's fee payer may be a relayer or bot rather than the human/operator behi
 
 - `active` wallets are eligible for candidate qualification and following, subject to the full five-day and lifetime-risk gates.
 - `paused` and `rejected` wallets are excluded from qualification/following. They remain in Helius ingestion so source sells can still be observed for existing copied inventory; the paper signal processor skips new buys for their demoted profiles while allowing risk-reducing sells.
-- Reactivating a wallet returns it to the qualification pipeline; it is not automatically followed. The engine is woken after an operator status change when it is already active.
+- Reactivating a wallet returns it to the qualification pipeline; it is not automatically followed. Reactivation and its audit event commit atomically, so an unaudited reactivation is rejected. Pausing/rejecting prioritizes the safety state change even if audit logging fails, with the warning surfaced to the operator. The engine is woken after an operator status change when it is already active.
 - Removing a wallet entirely is intentionally not exposed as a dashboard action because the system must not silently abandon source-exit monitoring for copied positions.
