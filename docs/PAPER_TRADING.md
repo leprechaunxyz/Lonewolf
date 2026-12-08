@@ -4,4 +4,4 @@ Paper execution uses caller-supplied, timestamped price quotes and explicit simu
 
 It has no wallet, RPC, signer, or transaction-broadcast capability. A stale or future-dated price quote is rejected. Paper results must never be presented as real fills or real portfolio performance.
 
-Production paper mode still needs persistent state, a market-price adapter, transaction-like order state transitions, restart recovery, and reconciliation tests before it can run unattended.
+Persistent order/fill storage now includes deterministic replay of every recorded fill. On restart, reconciliation treats a durable fill row as authoritative even if the process stopped before updating its parent order status; planned orders with no fill are cancelled rather than replayed as executions. This recovery primitive is implemented and tested, but it is not yet wired into an unattended paper-trading engine. Production paper mode still needs a live market-price adapter, end-to-end order orchestration, restart recovery integration, and reconciliation tests before it can run unattended.
