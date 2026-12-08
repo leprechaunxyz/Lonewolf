@@ -10,7 +10,7 @@ const nowSeconds=1_700_000_200;
 function event(side:"buy"|"sell"="buy"):WalletActivityEvent{
  return {eventId:"signature:0",signature:"signature",slot:100,eventIndex:0,blockTime:1_700_000_100,walletAddress:"trader",classification:"swap_trade",tokenMint:"TOKEN",side,tokenAmount:2,quoteMint:"USDC",quoteAmount:100,feeQuoteAmount:0};
 }
-function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any;traderStatus?:string;qualificationStatus?:string|null;watchlistStatus?:string|null;earlierUnprocessed?:boolean;stopOnSecondRead?:boolean;terminalOrder?:any}={}){
+function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any;traderStatus?:string;qualificationStatus?:string|null;watchlistStatus?:string|null;earlierUnprocessed?:boolean;stopOnSecondRead?:boolean;terminalOrder?:any;riskStateMissing?:boolean}={}){
  const calls:Array<{sql:string;args:unknown[]}>=[];
  const prepared:string[]=[];
  const row=options.event??event();
@@ -28,7 +28,7 @@ function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;
     if(sql.includes("FROM paper_signal_attempts"))return (options.attempt??null) as T|null;
     if(sql.includes("FROM paper_fills"))return (options.fillExists??null) as T|null;
     if(sql.includes("FROM paper_orders"))return (options.terminalOrder??null) as T|null;
-    if(sql.includes("FROM trader_base_quote_risk_state"))return {history_complete:1,disqualified:row.side==="sell"?1:0} as T;
+    if(sql.includes("FROM trader_base_quote_risk_state"))return options.riskStateMissing?null:{history_complete:1,disqualified:row.side==="sell"?1:0} as T;
     if(sql.includes("FROM wallet_history_integrity"))return null;
     if(sql.includes("FROM position_integrity"))return null;
     if(sql.includes("SELECT trade_id FROM trade_ledger"))return {trade_id:row.eventId} as T;
@@ -101,6 +101,13 @@ describe("paper source signal processor",()=>{
  });
  it("blocks new buys from a disqualified trader while retaining sell monitoring",async()=>{
   const memory=database({event:event("buy"),traderStatus:"disqualified",qualificationStatus:"unqualified"}),ctx=context();
+  const result=await processPaperCopySignals({db:memory.db,context:ctx,sourceEquity,nowMs:nowSeconds*1000});
+  expect(result.skipped).toBe(1);
+  expect(sourceEquity.resolve).not.toHaveBeenCalled();
+  expect(mocks.executeCopy).not.toHaveBeenCalled();
+ });
+ it("blocks a new buy if the current lifetime risk-state row is missing",async()=>{
+  const memory=database({event:event("buy"),riskStateMissing:true}),ctx=context();
   const result=await processPaperCopySignals({db:memory.db,context:ctx,sourceEquity,nowMs:nowSeconds*1000});
   expect(result.skipped).toBe(1);
   expect(sourceEquity.resolve).not.toHaveBeenCalled();
