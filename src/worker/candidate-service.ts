@@ -54,7 +54,7 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
   const row=await db.prepare("SELECT wallet_address,base_quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction,valuation_complete,unpriced_quote_mints_json FROM trader_base_quote_performance WHERE wallet_address=? AND base_quote_mint=? ORDER BY window_end DESC LIMIT 1")
    .bind(address,quoteMint).first<PerformanceRow>();
   if(!row){
-   await db.prepare("UPDATE trader_profiles SET qualification_status='unscored',qualification_reason='no_complete_cross_quote_performance',quote_mint=?,updated_at=datetime('now') WHERE address=?")
+   await db.prepare("UPDATE trader_profiles SET status=CASE WHEN status='following' THEN 'candidate' ELSE status END,qualification_status='unscored',qualification_reason='no_complete_cross_quote_performance',quote_mint=?,updated_at=datetime('now') WHERE address=?")
     .bind(quoteMint,address).run();
    result.unscored++;continue;
   }
