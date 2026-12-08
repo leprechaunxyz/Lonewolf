@@ -32,9 +32,11 @@ export interface PaperPosition {
   costBasisQuote: number;
   averageCostQuote: number;
 }
+export interface PaperTraderPosition extends PaperPosition { traderAddress:string }
 export interface PaperPortfolioSnapshot {
   cashByMint: Record<string, number>;
   positions: PaperPosition[];
+  traderPositions: PaperTraderPosition[];
   realizedPnlByQuoteMint: Record<string, number>;
   fills: PaperFill[];
 }
@@ -43,7 +45,7 @@ export interface PaperPortfolioSnapshot {
 export class PaperExecutor {
   private readonly cash = new Map<string, number>();
   private readonly positions = new Map<string, PaperPosition>();
-  private readonly traderPositions = new Map<string, PaperPosition>();
+  private readonly traderPositions = new Map<string, PaperTraderPosition>();
   private readonly realized = new Map<string, number>();
   private readonly fills = new Map<string, PaperFill>();
   private readonly requestFingerprints = new Map<string, string>();
@@ -78,7 +80,7 @@ export class PaperExecutor {
     const key = request.tokenMint + ":" + request.quoteMint;
     const traderKey = traderAddress + "|" + key;
     const current = this.traderPositions.get(traderKey) ?? {
-      tokenMint: request.tokenMint, quoteMint: request.quoteMint,
+      traderAddress,tokenMint: request.tokenMint, quoteMint: request.quoteMint,
       quantity: 0, costBasisQuote: 0, averageCostQuote: 0
     };
     const aggregate = this.positions.get(key) ?? {
@@ -132,6 +134,7 @@ export class PaperExecutor {
     return {
       cashByMint: Object.fromEntries(this.cash),
       positions: [...this.positions.values()].map((position) => ({ ...position })),
+      traderPositions: [...this.traderPositions.values()].map((position) => ({ ...position })),
       realizedPnlByQuoteMint: Object.fromEntries(this.realized),
       fills: [...this.fills.values()].map((fill) => ({ ...fill }))
     };
