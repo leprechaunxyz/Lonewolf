@@ -91,6 +91,13 @@ describe("paper source signal processor",()=>{
   expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(false);
   expect(memory.prepared.some(sql=>sql.includes("AND NOT EXISTS (SELECT 1 FROM ingestion_events earlier")&&sql.includes("earlier.slot<e.slot"))).toBe(true);
  });
+ it("blocks new buys from a disqualified trader while retaining sell monitoring",async()=>{
+  const memory=database({event:event("buy"),traderStatus:"disqualified",qualificationStatus:"unqualified"}),ctx=context();
+  const result=await processPaperCopySignals({db:memory.db,context:ctx,sourceEquity,nowMs:nowSeconds*1000});
+  expect(result.skipped).toBe(1);
+  expect(sourceEquity.resolve).not.toHaveBeenCalled();
+  expect(mocks.executeCopy).not.toHaveBeenCalled();
+ });
  it("continues mirroring a disqualified trader's risk-reducing partial sell",async()=>{
   const memory=database({event:event("sell")}),ctx=context();
   const result=await processPaperCopySignals({db:memory.db,context:ctx,sourceEquity,nowMs:nowSeconds*1000});
