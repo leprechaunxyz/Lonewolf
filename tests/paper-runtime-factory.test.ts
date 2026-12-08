@@ -5,6 +5,7 @@ const configRows=[
  {key:"base_quote_mint",value:"So11111111111111111111111111111111111111112",enabled:1},
  {key:"paper_initial_capital_quote",value:"1000",enabled:1},
  {key:"paper_max_quote_age_ms",value:"5000",enabled:1},
+ {key:"paper_max_signal_age_seconds",value:"900",enabled:1},
  {key:"paper_simulated_slippage_bps",value:"75",enabled:1},
  {key:"paper_fee_bps",value:"20",enabled:1},
  {key:"paper_fixed_fee_quote",value:"0.001",enabled:1},
