@@ -11,7 +11,7 @@ function event(): WalletActivityEvent {
 }
 describe("D1EventStore",()=>{
   it("reports inserted and duplicate events from D1 change counts",async()=>{
-    const run=vi.fn().mockResolvedValueOnce({meta:{changes:1}}).mockResolvedValueOnce({meta:{changes:0}});
+    const run=vi.fn().mockResolvedValueOnce({meta:{changes:1}}).mockResolvedValueOnce({meta:{changes:1}}).mockResolvedValueOnce({meta:{changes:0}}).mockResolvedValueOnce({meta:{changes:1}});
     const statement={bind:vi.fn().mockReturnThis(),run};
     const db={prepare:vi.fn().mockReturnValue(statement)} as unknown as D1Binding;
     const store=new D1EventStore(db);
