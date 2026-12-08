@@ -37,7 +37,7 @@ beforeEach(()=>{
  mocks.rebuild.mockResolvedValue({positionsWritten:1});
  mocks.candidates.mockResolvedValue({refreshed:1});
  mocks.following.mockResolvedValue({selected:["wallet"]});
- mocks.createContext.mockResolvedValue({runtime:{},configuration:{}});
+ mocks.createContext.mockResolvedValue({runtime:{},configuration:{quoteMint:"USDC",execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:50,feeBps:10,fixedFeeQuote:0.001,maxPriceImpactFraction:0.05}}});
  mocks.sourceEquity.mockReturnValue({resolve:vi.fn()});
  mocks.processSignals.mockResolvedValue({enabled:true,scanned:1,filled:1,skipped:0,retried:0,errors:[]});
  mocks.markPortfolio.mockResolvedValue({snapshot:{equityQuote:500},markPrices:{},asOf:Date.now()});
@@ -75,7 +75,7 @@ describe("LONE WOLF Durable Object engine",()=>{
   await engine.alarm();
   expect(mocks.createContext).toHaveBeenCalledWith(expect.anything(),"jupiter","birdeye");
   expect(mocks.sourceEquity).toHaveBeenCalledWith(expect.anything(),"birdeye");
-  expect(mocks.markPortfolio).toHaveBeenCalledWith(expect.anything(),expect.anything(),expect.anything(),expect.objectContaining({quoteMint:undefined}),expect.any(Number));
+  expect(mocks.markPortfolio).toHaveBeenCalledWith(expect.anything(),expect.anything(),expect.anything(),expect.objectContaining({quoteMint:"USDC",maxQuoteAgeMs:5000,simulatedSlippageBps:50}),expect.any(Number));
   expect(mocks.processSignals).toHaveBeenCalledWith(expect.objectContaining({
    context:expect.anything(),nowMs:expect.any(Number),maxEvents:20
   }));
