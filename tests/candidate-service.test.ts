@@ -11,8 +11,8 @@ const settings=[
  ["minimum_win_rate","0.6"],["minimum_profit_factor","1.2"],["maximum_drawdown_fraction","0.3"]
 ].map(([key,value])=>({key,value}));
 
-function makeDb(configured=true,riskState:any={history_complete:1,disqualified:0,disqualification_reasons:"[]"},performanceAgeSeconds=0,valuationComplete=1,performanceMissing=false,invalidScoring=false,invalidThreshold=false,backfillComplete=true,backfillAgeSeconds=0){
- const writes:Array<{sql:string;values:unknown[]}>=[],windowEnd=Math.floor(Date.now()/1000)-performanceAgeSeconds,performance={wallet_address:"wallet",base_quote_mint:quote,valuation_complete:valuationComplete,unpriced_quote_mints_json:valuationComplete?"[]":JSON.stringify(["So11111111111111111111111111111111111111112"]),window_start:windowEnd-5*24*60*60,window_end:windowEnd,completed_trades:10,wins:7,losses:3,win_rate:0.7,gross_pnl_quote:15,net_pnl_quote:12,fees_quote:3,profit_factor:2,max_drawdown_quote:2,max_drawdown_fraction:0.1,consecutive_losses:0,average_return_fraction:0.15};
+function makeDb(configured=true,riskState:any={history_complete:1,disqualified:0,disqualification_reasons:"[]"},performanceAgeSeconds=0,valuationComplete=1,performanceMissing=false,invalidScoring=false,invalidThreshold=false,backfillComplete=true,backfillAgeSeconds=0,performanceWindowSeconds=5*24*60*60){
+ const writes:Array<{sql:string;values:unknown[]}>=[],windowEnd=Math.floor(Date.now()/1000)-performanceAgeSeconds,performance={wallet_address:"wallet",base_quote_mint:quote,valuation_complete:valuationComplete,unpriced_quote_mints_json:valuationComplete?"[]":JSON.stringify(["So11111111111111111111111111111111111111112"]),window_start:windowEnd-performanceWindowSeconds,window_end:windowEnd,completed_trades:10,wins:7,losses:3,win_rate:0.7,gross_pnl_quote:15,net_pnl_quote:12,fees_quote:3,profit_factor:2,max_drawdown_quote:2,max_drawdown_fraction:0.1,consecutive_losses:0,average_return_fraction:0.15};
  const db={prepare:(sql:string)=>{
   let values:unknown[]=[];const stmt={
    bind(...args:unknown[]){values=args;return stmt;},
@@ -83,6 +83,12 @@ describe("refreshCandidateProfiles",()=>{
   expect(update?.values[0]).toBe("profit_protection_giveback");
  });
 
+ it("rejects a performance row that does not cover the full five-day window",async()=>{
+  const {db,writes}=makeDb(true,{history_complete:1,disqualified:0,disqualification_reasons:"[]"},0,1,false,false,false,true,0,4*24*60*60);
+  const result=await refreshCandidateProfiles(db);
+  expect(result.unscored).toBe(1);
+  expect(writes.some(w=>w.sql.includes("invalid_five_day_evaluation_window"))).toBe(true);
+ });
  it("does not qualify from stale five-day performance snapshots",async()=>{
   const {db,writes}=makeDb(true,{history_complete:1,disqualified:0,disqualification_reasons:"[]"},3600);
   const result=await refreshCandidateProfiles(db);
