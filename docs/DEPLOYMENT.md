@@ -42,7 +42,7 @@ GitHub Actions typecheck and unit tests pass for the current implementation. Thi
 4. Configure `ADMIN_TOKEN`, `HELIUS_API_KEY`, and `BIRDEYE_API_KEY` as Worker secrets. Optionally configure `JUPITER_API_KEY` for higher API rate limits. Never put secrets in GitHub or chat.
 5. Sign in and verify `/api/health`, D1, Durable Object binding, provider connectivity, and paper readiness.
 6. Rebuild the followed source wallets and confirm complete history and position integrity.
-7. Configure every required paper setting: base quote, initial capital, quote age, simulated slippage, fees, price-impact limit, source-equity checkpoint age, all portfolio limits, reserve, and all token-safety thresholds.
+7. Configure every required paper setting: base quote, initial capital, quote age, maximum source-signal age, simulated slippage, fees, price-impact limit, source-equity checkpoint age, all portfolio limits, reserve, and all token-safety thresholds.
 8. Confirm the paper readiness report has no blockers. Keep the global stop engaged until ready to begin simulation.
 9. Run end-to-end paper tests covering buys, partial exits, full exits, provider failures, restart/replay, D1 persistence failure, and global-stop behavior.
 
