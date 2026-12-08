@@ -1,4 +1,5 @@
 import { PositionLedger } from "../portfolio/position-ledger.js";
+import { analyzeRollingPerformance, type CompletedTrade } from "../analytics/rolling-performance.js";
 import type { WalletActivityEvent } from "../ingestion/events.js";
 import type { D1QueryBinding } from "./helius-service.js";
 
@@ -9,6 +10,7 @@ interface RebuildPositionResult {
   positionsWritten: number;
   tradeEventsWritten: number;
   incompleteTokens: number;
+  performanceRowsWritten: number;
   errors: Array<{walletAddress:string;error:string}>;
 }
 
@@ -28,7 +30,7 @@ export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildP
    list.push(event);byWallet.set(event.walletAddress,list);
   }catch{}
  }
- const result:RebuildPositionResult={walletsProcessed:0,eventsRead:rows.length,positionsWritten:0,tradeEventsWritten:0,incompleteTokens:0,errors:[]};
+ const result:RebuildPositionResult={walletsProcessed:0,eventsRead:rows.length,positionsWritten:0,tradeEventsWritten:0,incompleteTokens:0,performanceRowsWritten:0,errors:[]};
  for(const [wallet,events] of byWallet){
   try{
    const incomplete=new Map<string,string>();
@@ -39,6 +41,9 @@ export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildP
    }
    const ledger=new PositionLedger();
    const tradeRows:Array<{event:WalletActivityEvent;realizedPnlQuote:number|null}>=[];
+   type Cycle = {openedAt:number;entryNotionalQuote:number;netPnlQuote:number;feesQuote:number};
+   const cycles=new Map<string,Cycle>();
+   const completedByQuote=new Map<string,Array<CompletedTrade & {tokenMint:string}>>();
    for(const event of events){
     if(event.classification!=="swap_trade"||!event.tokenMint)continue;
     if(incomplete.has(event.tokenMint))continue;
@@ -46,8 +51,32 @@ export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildP
     try{
      const status=ledger.apply(event);
      if(status!=="applied")continue;
-     const after=ledger.snapshot().realizedPnlQuote;
-     tradeRows.push({event,realizedPnlQuote:event.side==="sell"?after-before:null});
+     const afterSnapshot=ledger.snapshot();
+     const realizedPnlQuote=event.side==="sell"?afterSnapshot.realizedPnlQuote-before:null;
+     tradeRows.push({event,realizedPnlQuote});
+     const cycleKey=event.tokenMint+":"+event.quoteMint;
+     if(event.side==="buy"){
+      const cycle=cycles.get(cycleKey)??{openedAt:event.blockTime*1000,entryNotionalQuote:0,netPnlQuote:0,feesQuote:0};
+      cycle.entryNotionalQuote+=event.quoteAmount!+(event.feeQuoteAmount??0);
+      cycle.feesQuote+=event.feeQuoteAmount??0;
+      cycles.set(cycleKey,cycle);
+     }else{
+      const cycle=cycles.get(cycleKey);
+      if(!cycle)throw new Error("Sell has no known opening buy; position history is incomplete");
+      const fee=event.feeQuoteAmount??0;
+      cycle.netPnlQuote+=realizedPnlQuote??0;
+      cycle.feesQuote+=fee;
+      cycle.entryNotionalQuote+=event.quoteAmount!-fee-(realizedPnlQuote??0);
+      const current=afterSnapshot.positions.find(position=>position.tokenMint===event.tokenMint&&position.quoteMint===event.quoteMint);
+      if(!current||current.quantity<=1e-12){
+       const list=completedByQuote.get(event.quoteMint!)??[];
+       list.push({tradeId:event.eventId,traderAddress:wallet,closedAt:event.blockTime*1000,
+        netPnlQuote:cycle.netPnlQuote,grossPnlQuote:cycle.netPnlQuote+cycle.feesQuote,
+        feesQuote:cycle.feesQuote,entryNotionalQuote:cycle.entryNotionalQuote,tokenMint:event.tokenMint!});
+       completedByQuote.set(event.quoteMint!,list);
+       cycles.delete(cycleKey);
+      }
+     }
     }catch(error){
      incomplete.set(event.tokenMint,error instanceof Error?error.message:"position_reconstruction_error");
     }
@@ -82,6 +111,19 @@ export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildP
    for(const [mint,reason] of incomplete){
     await db.prepare("INSERT INTO position_integrity(wallet_address,token_mint,status,reason,updated_at) VALUES(?,?,'incomplete',?,datetime('now'))")
      .bind(wallet,mint,reason.slice(0,200)).run();
+   }
+   await db.prepare("DELETE FROM trader_quote_performance WHERE wallet_address=?").bind(wallet).run();
+   const asOf=Date.now();
+   for(const [quoteMint,allTrades] of completedByQuote){
+    const trades=allTrades.filter(trade=>!incomplete.has(trade.tokenMint));
+    if(trades.length===0)continue;
+    const performance=analyzeRollingPerformance(trades,wallet,asOf);
+    await db.prepare("INSERT INTO trader_quote_performance(wallet_address,quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))")
+     .bind(wallet,quoteMint,Math.floor(performance.windowStart/1000),Math.floor(performance.windowEnd/1000),
+      performance.completedTrades,performance.wins,performance.losses,performance.winRate,performance.grossPnlQuote,
+      performance.netPnlQuote,performance.feesQuote,performance.profitFactor,performance.maxDrawdownQuote,
+      performance.maxDrawdownFraction,performance.consecutiveLosses,performance.averageReturnFraction).run();
+    result.performanceRowsWritten++;
    }
    result.walletsProcessed+=1;
    result.positionsWritten+=positions.length;
