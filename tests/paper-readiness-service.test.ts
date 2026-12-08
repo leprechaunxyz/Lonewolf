@@ -15,7 +15,44 @@ function database(rows:any[]=settings,counts:{activeWallets:number;qualifiedFoll
  }} as unknown as D1QueryBinding;
  return db;
 }
+const completePaperSettings=[
+ ...settings,
+ {key:"mode",value:"paper",enabled:1},
+ {key:"base_quote_mint",value:"EPjFWdd5AufqSSqeM2q8s8RkZ9q7p3JwQb9z9v8w6Z",enabled:1},
+ {key:"paper_initial_capital_quote",value:"100",enabled:1},
+ {key:"paper_max_quote_age_ms",value:"5000",enabled:1},
+ {key:"paper_max_signal_age_seconds",value:"900",enabled:1},
+ {key:"paper_simulated_slippage_bps",value:"50",enabled:1},
+ {key:"paper_fee_bps",value:"10001",enabled:1},
+ {key:"paper_fixed_fee_quote",value:"0",enabled:1},
+ {key:"paper_max_price_impact_fraction",value:"0.02",enabled:1},
+ {key:"paper_source_equity_max_checkpoint_age_seconds",value:"3600",enabled:1},
+ {key:"max_daily_loss_quote",value:"10",enabled:1},
+ {key:"max_portfolio_drawdown_fraction",value:"0.2",enabled:1},
+ {key:"max_total_open_exposure_quote",value:"50",enabled:1},
+ {key:"max_token_exposure_quote",value:"20",enabled:1},
+ {key:"max_trader_exposure_quote",value:"30",enabled:1},
+ {key:"max_position_exposure_quote",value:"10",enabled:1},
+ {key:"minimum_operating_reserve_quote",value:"5",enabled:1},
+ {key:"require_verified_tokens",value:"true",enabled:1},
+ {key:"minimum_token_organic_score",value:"50",enabled:1},
+ {key:"minimum_token_liquidity_usd",value:"10000",enabled:1},
+ {key:"require_mint_authority_disabled",value:"true",enabled:1},
+ {key:"require_freeze_authority_disabled",value:"true",enabled:1},
+ {key:"maximum_top_holders_percentage",value:"20",enabled:1},
+ {key:"reject_provider_suspicious_flag",value:"true",enabled:1},
+ {key:"reject_transfer_fee_enabled",value:"true",enabled:1},
+ {key:"reject_mutable_metadata",value:"true",enabled:1}
+];
 describe("paper readiness diagnostics",()=>{
+ it("rejects malformed stored paper settings instead of reporting configuration as complete",async()=>{
+  const report=await evaluatePaperReadiness(database(completePaperSettings,{activeWallets:1,qualifiedFollowedTraders:1,completeRiskStates:1,sourceDataReadyFollowed:1}),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true,enginePipelineHealthy:true});
+  expect(report.missingSettings).toEqual([]);
+  expect(report.configurationError).toContain("configuration failed validation");
+  expect(report.blockers).toContain("paper_execution_configuration_invalid");
+  expect(report.ready).toBe(false);
+ });
+
  it("reports the explicit blockers without pretending paper mode is ready",async()=>{
   const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
   expect(report.ready).toBe(false);
