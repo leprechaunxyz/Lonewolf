@@ -11,8 +11,8 @@ const settings=[
  ["minimum_win_rate","0.6"],["minimum_profit_factor","1.2"],["maximum_drawdown_fraction","0.3"]
 ].map(([key,value])=>({key,value}));
 
-function makeDb(configured=true,riskState:any={history_complete:1,disqualified:0,disqualification_reasons:"[]"}){
- const writes:Array<{sql:string;values:unknown[]}>=[],performance={wallet_address:"wallet",quote_mint:quote,window_start:1_700_000_000,window_end:1_700_500_000,completed_trades:10,wins:7,losses:3,win_rate:0.7,gross_pnl_quote:15,net_pnl_quote:12,fees_quote:3,profit_factor:2,max_drawdown_quote:2,max_drawdown_fraction:0.1,consecutive_losses:0,average_return_fraction:0.15};
+function makeDb(configured=true,riskState:any={history_complete:1,disqualified:0,disqualification_reasons:"[]"},performanceAgeSeconds=0){
+ const writes:Array<{sql:string;values:unknown[]}>=[],windowEnd=Math.floor(Date.now()/1000)-performanceAgeSeconds,performance={wallet_address:"wallet",quote_mint:quote,window_start:windowEnd-5*24*60*60,window_end:windowEnd,completed_trades:10,wins:7,losses:3,win_rate:0.7,gross_pnl_quote:15,net_pnl_quote:12,fees_quote:3,profit_factor:2,max_drawdown_quote:2,max_drawdown_fraction:0.1,consecutive_losses:0,average_return_fraction:0.15};
  const db={prepare:(sql:string)=>{
   let values:unknown[]=[];const stmt={
    bind(...args:unknown[]){values=args;return stmt;},
@@ -52,5 +52,12 @@ describe("refreshCandidateProfiles",()=>{
   expect(result.unqualified).toBe(1);
   const update=writes.find(w=>w.sql.includes("status='disqualified'"));
   expect(update?.values[0]).toBe("profit_protection_giveback");
+ });
+
+ it("does not qualify from stale five-day performance snapshots",async()=>{
+  const {db,writes}=makeDb(true,{history_complete:1,disqualified:0,disqualification_reasons:"[]"},3600);
+  const result=await refreshCandidateProfiles(db);
+  expect(result.unscored).toBe(1);
+  expect(writes.some(w=>w.sql.includes("performance_snapshot_stale"))).toBe(true);
  });
 });
