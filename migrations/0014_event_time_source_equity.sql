@@ -1,3 +1,13 @@
+CREATE TABLE IF NOT EXISTS historical_wallet_snapshot_meta (
+  wallet_address TEXT NOT NULL,
+  checkpoint_at INTEGER NOT NULL,
+  total_value_usd REAL NOT NULL CHECK (total_value_usd >= 0),
+  asset_count INTEGER NOT NULL CHECK (asset_count >= 0),
+  holdings_complete INTEGER NOT NULL CHECK (holdings_complete IN (0,1)),
+  provider TEXT NOT NULL CHECK (provider='birdeye'),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY(wallet_address,checkpoint_at)
+);
 CREATE TABLE IF NOT EXISTS historical_wallet_holdings (
   wallet_address TEXT NOT NULL,
   checkpoint_at INTEGER NOT NULL,
