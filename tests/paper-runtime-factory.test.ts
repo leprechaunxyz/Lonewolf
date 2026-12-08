@@ -1,0 +1,36 @@
+import {describe,expect,it,vi} from "vitest";
+import {createPaperRuntimeContext} from "../src/paper/runtime-factory.js";
+import type {PaperD1Database} from "../src/storage/d1-paper-store.js";
+const configRows=[
+ {key:"base_quote_mint",value:"So11111111111111111111111111111111111111112",enabled:1},
+ {key:"paper_initial_capital_quote",value:"1000",enabled:1},
+ {key:"paper_max_quote_age_ms",value:"5000",enabled:1},
+ {key:"paper_simulated_slippage_bps",value:"75",enabled:1},
+ {key:"paper_fee_bps",value:"20",enabled:1},
+ {key:"paper_fixed_fee_quote",value:"0.001",enabled:1},
+ {key:"paper_max_price_impact_fraction",value:"0.02",enabled:1},
+ {key:"max_daily_loss_quote",value:"50",enabled:1},
+ {key:"max_portfolio_drawdown_fraction",value:"0.2",enabled:1},
+ {key:"max_total_open_exposure_quote",value:"500",enabled:1},
+ {key:"max_token_exposure_quote",value:"100",enabled:1},
+ {key:"max_trader_exposure_quote",value:"200",enabled:1},
+ {key:"max_position_exposure_quote",value:"50",enabled:1},
+ {key:"minimum_operating_reserve_quote",value:"100",enabled:1}
+];
+function database(mode:string){
+ return {prepare:(sql:string)=>{
+  const statement:any={bind:vi.fn().mockReturnThis(),first:vi.fn().mockResolvedValue(sql.includes("key='mode'")?{value:mode,enabled:1}:null),all:vi.fn().mockResolvedValue({results:sql.includes("risk_configuration")?configRows:[]}),run:vi.fn().mockResolvedValue({meta:{changes:0}})};
+  return statement;
+ }} as unknown as PaperD1Database;
+}
+describe("paper runtime factory",()=>{
+ it("refuses to initialize outside explicit paper mode",async()=>{
+  await expect(createPaperRuntimeContext(database("observe"))).rejects.toThrow("explicit paper operating mode");
+ });
+ it("restores the durable paper ledger and creates quote-only clients in paper mode",async()=>{
+  const context=await createPaperRuntimeContext(database("paper"));
+  expect(context.configuration.quoteMint).toBe(configRows[0]!.value);
+  expect(context.runtime.executor.snapshot().cashByMint[configRows[0]!.value]).toBe(1000);
+  expect(context.runtime.poisoned).toBe(false);
+ });
+});
