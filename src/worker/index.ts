@@ -213,7 +213,14 @@ export default {
         });
       }
       if (request.method === "GET" && url.pathname === "/api/paper/readiness") {
-        const report=await evaluatePaperReadiness(env.DB,{heliusApiKeyConfigured:!!env.HELIUS_API_KEY,birdeyeApiKeyConfigured:!!env.BIRDEYE_API_KEY});
+        let engineActive=false;
+        try{
+          const id=env.ENGINE.idFromName("primary");
+          const response=await env.ENGINE.get(id).fetch(new Request("https://engine/status"));
+          const status=await response.json() as {active?:boolean};
+          engineActive=response.ok&&status.active===true;
+        }catch{engineActive=false;}
+        const report=await evaluatePaperReadiness(env.DB,{heliusApiKeyConfigured:!!env.HELIUS_API_KEY,birdeyeApiKeyConfigured:!!env.BIRDEYE_API_KEY,engineActive});
         return json(report);
       }
       if (request.method === "GET" && url.pathname === "/api/discovery/wallets") {
