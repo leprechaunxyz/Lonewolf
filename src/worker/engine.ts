@@ -4,6 +4,7 @@ import type { D1QueryBinding } from "./helius-service.js";
 interface EngineStorage {
   get<T>(key: string): Promise<T | undefined>;
   put<T>(key: string, value: T): Promise<void>;
+  delete(key: string): Promise<boolean>;
   setAlarm(timestamp: number | Date): Promise<void>;
   deleteAlarm(): Promise<void>;
 }
