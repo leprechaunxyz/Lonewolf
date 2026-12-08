@@ -53,7 +53,7 @@ export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildP
     }
    }
    const snapshot=ledger.snapshot();
-   const positions=snapshot.positions.filter(position=>!incomplete.has(position.tokenMint));
+   const positions=snapshot.positions.filter(position=>position.quantity>0&&!incomplete.has(position.tokenMint));
    const cleanTrades=tradeRows.filter(row=>!incomplete.has(row.event.tokenMint!));
 
    await db.prepare("DELETE FROM positions WHERE trader_address=?").bind(wallet).run();
