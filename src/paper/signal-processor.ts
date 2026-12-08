@@ -25,6 +25,8 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
  if(!Number.isInteger(maxEvents)||maxEvents<1||maxEvents>100)throw new RangeError("maxEvents must be between 1 and 100");
  const mode=await db.prepare("SELECT value,enabled FROM risk_configuration WHERE key='mode'").first<{value:string;enabled:number}>();
  if(!mode||mode.enabled!==1||mode.value!=="paper")return {enabled:false,scanned:0,filled:0,skipped:0,retried:0,errors:[]};
+ const baseline=await db.prepare("SELECT CAST(strftime('%s',created_at) AS INTEGER) AS started_at FROM paper_runtime_baseline WHERE singleton_id=1").first<{started_at:number}>();
+ if(!baseline||!Number.isSafeInteger(baseline.started_at)||baseline.started_at<=0)throw new Error("Paper runtime baseline is missing; paper signal processing is blocked");
  const stop=await db.prepare("SELECT value FROM app_settings WHERE key='trading_paused'").first<GlobalStopRow>();
  const globalStopEngaged=stop?.value!=="0";
  const pending=(await db.prepare(
@@ -42,6 +44,7 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    if(fillExists){await saveStatus(db,row.event_id,priorAttempt?.attempts??1,"filled","durable_fill_recovered");await markProcessed(db,row.event_id);result.filled++;continue;}
    const attempt=(priorAttempt?.attempts??0)+1;
    const event=decodeEvent(row);
+   if(event.blockTime<baseline.started_at){await skip(db,row.event_id,attempt,"source_event_predates_paper_runtime_baseline");result.skipped++;continue;}
    if(event.blockTime<nowSeconds-5*24*60*60){await skip(db,row.event_id,attempt,"source_event_outside_five_day_copy_window");result.skipped++;continue;}
    if(event.blockTime>nowSeconds+30){await skip(db,row.event_id,attempt,"source_event_timestamp_in_future");result.skipped++;continue;}
    if(event.quoteMint!==context.configuration.quoteMint){await skip(db,row.event_id,attempt,"quote_asset_not_configured");result.skipped++;continue;}
