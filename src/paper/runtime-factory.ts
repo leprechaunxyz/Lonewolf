@@ -3,6 +3,7 @@ import {JupiterSwapQuoteClient} from "../providers/jupiter/swap-quote-client.js"
 import {BirdeyeTokenSecurityClient} from "../providers/birdeye/token-security-client.js";
 import {PaperTokenSafetyService} from "./token-safety-service.js";
 import {restorePaperRuntime,type PaperRuntime} from "./paper-runtime.js";
+import {ensurePaperRuntimeBaseline} from "./baseline-service.js";
 import {loadPaperRuntimeConfiguration,type PaperRuntimeConfiguration} from "./config-service.js";
 import {JupiterPaperQuoteProvider} from "./jupiter-quote-provider.js";
 import type {PaperD1Database} from "../storage/d1-paper-store.js";
@@ -14,6 +15,7 @@ export async function createPaperRuntimeContext(db:PaperD1Database,jupiterApiKey
  if(!mode||mode.enabled!==1||mode.value!=="paper")throw new Error("Paper runtime initialization requires the explicit paper operating mode");
  if(!birdeyeApiKey?.trim())throw new Error("BIRDEYE_API_KEY is required for paper token safety");
  const configuration=await loadPaperRuntimeConfiguration(db);
+ await ensurePaperRuntimeBaseline(db,{quoteMint:configuration.quoteMint,initialCapitalQuote:configuration.initialCash[configuration.quoteMint]!});
  const runtime=await restorePaperRuntime(db,configuration.initialCash);
  const tokens=new JupiterTokenClient(jupiterApiKey),quotes=new JupiterSwapQuoteClient(jupiterApiKey);
  const tokenSafety=new PaperTokenSafetyService(tokens,new BirdeyeTokenSecurityClient({apiKey:birdeyeApiKey}),configuration.tokenSafetyPolicy);
