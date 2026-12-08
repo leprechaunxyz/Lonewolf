@@ -48,6 +48,20 @@ describe("persistent paper runtime",()=>{
   await expect(executePersistentPaperOrder(runtime,"trader",{...request,idempotencyKey:"paper-2"})).rejects.toThrow("halted");
  });
 
+ it("poisons the runtime if a stop-blocked planned order cannot be durably rejected",async()=>{
+  const store={
+   createOrder:vi.fn().mockResolvedValue({status:"planned"}),
+   recordFill:vi.fn(),
+   listFilledOrderRequests:vi.fn().mockResolvedValue([]),
+   rejectOrphanedPlannedOrders:vi.fn(),
+   rejectOrder:vi.fn().mockRejectedValue(new Error("D1 rejection write failed"))
+  } as unknown as D1PaperStore;
+  const runtime:PaperRuntime={executor:new PaperExecutor({USDC:100}),store,initialCash:{USDC:100},restoredFills:0,cancelledOrphanedOrders:0,poisoned:false};
+  await expect(executePersistentPaperOrder(runtime,"trader",request,async()=>true)).rejects.toThrow("stop-blocked planned order could not be rejected");
+  expect(runtime.poisoned).toBe(true);
+  expect(runtime.executor.snapshot().fills).toHaveLength(0);
+  await expect(executePersistentPaperOrder(runtime,"trader",{...request,idempotencyKey:"paper-after-stop"})).rejects.toThrow("halted");
+ });
  it("replays a fill already persisted by another runtime before returning an idempotent result",async()=>{
   const expected=new PaperExecutor({USDC:100}).execute(request);
   const record={traderAddress:"trader",request,fill:{idempotency_key:expected.idempotencyKey,token_quantity:expected.tokenQuantity,execution_price_quote:expected.executionPriceQuote,notional_quote:expected.notionalQuote,fee_quote:expected.feeQuote,realized_pnl_quote:expected.realizedPnlQuote,filled_at:expected.filledAt}};
