@@ -1,6 +1,5 @@
 import { normalizeHeliusTransaction, NATIVE_SOL_MINT, WRAPPED_SOL_MINT, type HeliusTransactionLike } from "../providers/helius/normalize-transaction.js";
 import { D1EventStore, type D1Binding } from "../storage/d1-event-store.js";
-import { JupiterPriceClient } from "../providers/jupiter/price-client.js";
 
 interface D1QueryStatement {
   bind(...values: unknown[]): D1QueryStatement;
@@ -25,7 +24,6 @@ export interface WatchlistBackfillResult {
   normalizedEvents: number;
   acceptedTrades: number;
   completeWallets: number;
-  priceDataAvailable: boolean;
   errors: Array<{walletAddress: string; error: string}>;
 }
 
@@ -38,7 +36,6 @@ export async function runWatchlistBackfill(
   apiKey: string,
   nowSeconds = Math.floor(Date.now() / 1000),
   maxPagesPerWallet = 2,
-  jupiterApiKey?: string
 ): Promise<WatchlistBackfillResult> {
   if (!apiKey.trim()) throw new Error("HELIUS_API_KEY is not configured");
   if (!Number.isInteger(maxPagesPerWallet) || maxPagesPerWallet < 1 || maxPagesPerWallet > 10) {
@@ -48,18 +45,9 @@ export async function runWatchlistBackfill(
   const store = new D1EventStore(db);
   const result: WatchlistBackfillResult = {
     walletsScanned: wallets.length, pagesScanned: 0, transactionsSeen: 0,
-    normalizedEvents: 0, acceptedTrades: 0, completeWallets: 0, priceDataAvailable: false, errors: []
+    normalizedEvents: 0, acceptedTrades: 0, completeWallets: 0, errors: []
   };
-  let prices: Record<string, {usdPrice:number}> = {};
-  try {
-    const options = jupiterApiKey ? {apiKey:jupiterApiKey} : {};
-    prices = await new JupiterPriceClient(options).getPrices([
-      WRAPPED_SOL_MINT,
-      "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-      "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
-    ]);
-    result.priceDataAvailable = Object.keys(prices).length > 0;
-  } catch { prices = {}; }
+
 
   for (const wallet of wallets) {
     try {
@@ -96,10 +84,7 @@ export async function runWatchlistBackfill(
               if (!Number.isFinite(feeLamports) || feeLamports < 0) return undefined;
               const feeSol = feeLamports / 1_000_000_000;
               if (quoteMint === WRAPPED_SOL_MINT || quoteMint === NATIVE_SOL_MINT) return feeSol;
-              const quoteUsd = prices[quoteMint]?.usdPrice;
-              const solUsd = prices[WRAPPED_SOL_MINT]?.usdPrice;
-              if (!quoteUsd || !solUsd) return undefined;
-              return feeSol * solUsd / quoteUsd;
+              return undefined;
             }
           });
           if (normalized.event) {
