@@ -12,11 +12,12 @@ export interface WalletDiscoveryRunResult {
 }
 /** Resumable, bounded, read-only discovery. Newly found wallets are evidence only, never auto-followed. */
 export async function runProgramWalletDiscovery(
- db:D1QueryBinding,apiKey:string,nowSeconds=Math.floor(Date.now()/1000),maxPagesPerProgram=2
+ db:D1QueryBinding,apiKey:string,nowSeconds=Math.floor(Date.now()/1000),maxPagesPerProgram=1,maxScannedTransactions=2_000
 ):Promise<WalletDiscoveryRunResult>{
  if(!apiKey.trim())throw new Error("HELIUS_API_KEY is not configured");
  if(!Number.isSafeInteger(nowSeconds)||nowSeconds<=0)throw new RangeError("nowSeconds must be a valid Unix timestamp");
  if(!Number.isInteger(maxPagesPerProgram)||maxPagesPerProgram<1||maxPagesPerProgram>10)throw new RangeError("maxPagesPerProgram must be between 1 and 10");
+ if(!Number.isInteger(maxScannedTransactions)||maxScannedTransactions<1||maxScannedTransactions>10_000)throw new RangeError("maxScannedTransactions must be between 1 and 10000");
  const client=new HeliusParsedEventsClient({apiKey});
  const result:WalletDiscoveryRunResult={programsScanned:0,pagesScanned:0,scannedTransactions:0,matchedTransactions:0,creditsCharged:0,newEvidence:0,complete:true,pendingPrograms:[]};
  for(const program of SOLANA_SWAP_PROGRAMS){
@@ -27,7 +28,7 @@ export async function runProgramWalletDiscovery(
   const windowEnd=nowSeconds;
   if(windowStart>=windowEnd)continue;
   const scan=await scanSolanaSwapPrograms(client,{
-   startTime:windowStart,endTime:windowEnd,maxPagesPerProgram,programs:[program],
+   startTime:windowStart,endTime:windowEnd,maxPagesPerProgram,maxScannedTransactions,programs:[program],
    ...(resuming&&state?.pagination_token?{paginationTokens:{[program.id]:state.pagination_token}}:{})
   });
   result.programsScanned+=scan.programsScanned;
