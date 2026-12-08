@@ -117,9 +117,9 @@ export async function rebuildWalletPositions(db:D1QueryBinding,walletAddresses?:
    for(const row of cleanTrades){
     const event=row.event;
     await db.prepare(
-     "INSERT INTO trade_ledger(trade_id,trader_address,token_mint,side,quantity,quote_amount,fee_quote,realized_pnl_quote,signature,slot,event_index,block_time) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
+     "INSERT INTO trade_ledger(trade_id,trader_address,token_mint,quote_mint,side,quantity,quote_amount,fee_quote,realized_pnl_quote,signature,slot,event_index,block_time) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"
     ).bind(
-     event.eventId,wallet,event.tokenMint!,event.side!,event.tokenAmount!,event.quoteAmount!,
+     event.eventId,wallet,event.tokenMint!,event.quoteMint!,event.side!,event.tokenAmount!,event.quoteAmount!,
      event.feeQuoteAmount??0,row.realizedPnlQuote,event.signature,event.slot,event.eventIndex,event.blockTime
     ).run();
    }
