@@ -110,6 +110,7 @@ export class PaperExecutor {
       const aggregateQuantity = aggregate.quantity-request.tokenQuantity;
       const rawAggregateCostBasis=aggregate.costBasisQuote-releasedCost;
       if(rawTraderCostBasis < -1e-8 || aggregateQuantity < -1e-9 || rawAggregateCostBasis < -1e-8)throw new Error("Paper trader and aggregate cost basis do not reconcile after sell");
+      if(traderQuantity<=1e-12&&rawTraderCostBasis>1e-8)throw new Error("Paper trader cost basis remains after the trader position is closed");
       const traderCostBasis = Math.max(0,rawTraderCostBasis);
       const aggregateCostBasis = Math.max(0,rawAggregateCostBasis);
       if(aggregateQuantity<=1e-12&&aggregateCostBasis>1e-8)throw new Error("Aggregate paper cost basis does not reconcile after trader sell");
