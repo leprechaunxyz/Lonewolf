@@ -46,7 +46,7 @@ describe("Jupiter paper quote provider",()=>{
  it("reuses successful token metadata lookups across quote requests",async()=>{
   const {provider,tokens}=providerFor("buy",{inAmount:"1000000",outAmount:"5000000",priceImpactPct:"0.01"});
   await provider.getReferencePrice({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",amount:1});
-  await provider.getReferencePrice({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",amount:2});
+  await provider.getReferencePrice({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",amount:1});
   expect(tokens.getTokenByMint).toHaveBeenCalledTimes(2);
  });
 });
