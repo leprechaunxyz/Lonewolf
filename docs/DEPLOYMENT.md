@@ -8,7 +8,7 @@
 - Durable Object namespace: `LoneWolfEngine`
 - The Worker script was deployed earlier with an observe-only implementation. It is **not synchronized with the current GitHub source**, which now includes a paper signal processor. Do not assume the deployed Worker runs the paper engine.
 - The account currently has no workers.dev subdomain enabled for this Worker and no custom Worker domain route. There is no verified public dashboard URL.
-- The protected API requires an `ADMIN_TOKEN`; the secret has not been configured in the current deployment record. Protected routes should remain fail-closed.
+- The protected API requires an `ADMIN_TOKEN`; `HELIUS_API_KEY`, `JUPITER_API_KEY`, and `BIRDEYE_API_KEY` are also required for the full observe/paper data path. These Worker secrets are not present in the current deployed settings, so the updated deployment script refuses to deploy until all four secret bindings exist. It checks only binding names/types and never reads or prints secret values.
 - Read-only Cloudflare verification on 8 December 2026 reconfirmed the existing `DB` D1 binding and `ENGINE` Durable Object namespace binding, with Worker observability/log persistence and query-string redaction enabled. The production D1 query showed no explicit mode row (observe default) and `trading_paused=1`. This was a read-only check; no Worker code, settings, secrets, routes, or database records were changed.
 - The D1 database contains the current paper order/fill, risk, discovery, event-time equity, and paper signal retry tables. Migrations 0014–0017 were applied directly through the D1 API on 8 December 2026. Migration 0016 adds the immutable paper runtime baseline; migration 0017 scopes normalized event IDs to the source wallet to prevent transaction collisions.
 - The database has no `d1_migrations` history table. Do not run `wrangler d1 migrations apply` against this existing database until the baseline and already-applied migrations have been reconciled. Blindly applying the full migration directory could fail or duplicate schema changes.
@@ -39,7 +39,7 @@ GitHub Actions now runs dependency audit, typecheck, Worker compilation, and uni
 
 ## Prepared source-sync deployment
 
-A manually dispatched GitHub Actions workflow now exists at `.github/workflows/deploy-cloudflare.yml`. It rebuilds and tests the Worker, then uses `PUT /workers/scripts/{name}/content` to replace code only. This endpoint does not replace Worker settings, bindings, secrets, or public routing. The deployment script verifies the existing D1 and Durable Object bindings and observability settings before and after upload.
+A manually dispatched GitHub Actions workflow now exists at `.github/workflows/deploy-cloudflare.yml`. It rebuilds and tests the Worker, then uses `PUT /workers/scripts/{name}/content` to replace code only. This endpoint does not replace Worker settings, bindings, secrets, or public routing. The deployment script verifies the existing D1 and Durable Object bindings, observability settings, required D1 tables, and required Worker secret binding names/types before and after upload. It never reads or prints secret values.
 
 The workflow has a mandatory observe-only preflight: it refuses to upload unless the D1 mode is `observe` (or absent, which defaults to observe) and `trading_paused` is `1`. It never enables a workers.dev subdomain or custom route. To use it, the repository needs a `CLOUDFLARE_API_TOKEN` Actions secret with Workers Scripts Read/Write and D1 Read permissions. No token is stored in the repository or chat. The workflow is manual and requires its observe-only confirmation input.
 
@@ -47,8 +47,8 @@ The workflow has a mandatory observe-only preflight: it refuses to upload unless
 
 1. Reconcile D1 schema and migration history. Create a documented baseline before using Wrangler migrations.
 2. Build/deploy the current GitHub source to `lonewolf-operator`, including the new paper modules and Durable Object engine. Verify the deployed module bundle matches the repository commit.
-3. Configure a workers.dev subdomain or an explicitly selected custom domain. Do not expose the dashboard until the operator route is protected.
-4. Configure `ADMIN_TOKEN`, `HELIUS_API_KEY`, `JUPITER_API_KEY`, and `BIRDEYE_API_KEY` as Worker secrets. Jupiter is required for paper quote pricing and token metadata; the keyless endpoint is rate-limited and is not accepted for unattended paper processing. Never put secrets in GitHub or chat.
+3. Configure `ADMIN_TOKEN`, `HELIUS_API_KEY`, `JUPITER_API_KEY`, and `BIRDEYE_API_KEY` as Worker secrets. The source-sync workflow now refuses deployment if any of these bindings are missing.
+4. Configure a workers.dev subdomain or an explicitly selected custom domain. Do not expose the dashboard until the operator route is protected. Jupiter is required for paper quote pricing and token metadata; the keyless endpoint is rate-limited and is not accepted for unattended paper processing. Never put secrets in GitHub or chat.
 5. Sign in, start the Durable Object engine, and verify `/api/health`, D1, Durable Object binding, provider connectivity, and paper readiness. Readiness remains blocked while the engine is inactive.
 6. Rebuild the followed source wallets and confirm complete history and position integrity.
 7. Configure every required paper setting: base quote, initial capital, quote age, maximum source-signal age, simulated slippage, fees, price-impact limit, source-equity checkpoint age, all portfolio limits, reserve, and all token-safety thresholds.
