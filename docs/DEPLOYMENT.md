@@ -47,6 +47,15 @@ The workflow has a mandatory observe-only preflight: it refuses to upload unless
 
 1. Verify the production D1 schema contains all required tables. Migration 0018 is applied, but the database still has no migration-history baseline; document/reconcile that baseline before using Wrangler migrations.
 2. Configure `ADMIN_TOKEN`, `HELIUS_API_KEY`, `JUPITER_API_KEY`, and `BIRDEYE_API_KEY` as Cloudflare Worker secrets. The source-sync workflow refuses deployment if any of these bindings are missing. Never put Worker secrets in repository source or chat; the separate `CLOUDFLARE_API_TOKEN` belongs only in GitHub Actions Secrets.
+
+   From a trusted local terminal, run each command and enter its value at the prompt (do not append the value to the command):
+   ```sh
+   npx wrangler secret put ADMIN_TOKEN --name lonewolf-operator
+   npx wrangler secret put HELIUS_API_KEY --name lonewolf-operator
+   npx wrangler secret put JUPITER_API_KEY --name lonewolf-operator
+   npx wrangler secret put BIRDEYE_API_KEY --name lonewolf-operator
+   ```
+   Add `CLOUDFLARE_API_TOKEN` separately as a GitHub Actions repository secret with the minimum Workers Scripts/D1 permissions needed by the deployment workflow.
 3. Manually dispatch the source-sync workflow with its observe-only confirmation enabled. It rebuilds/tests the current source and deploys code only to `lonewolf-operator`; verify the deployed module bundle matches the repository commit. It does not change bindings, secrets, or public routes.
 4. Configure a workers.dev subdomain or an explicitly selected custom domain. Do not expose the dashboard until the operator route is protected. Jupiter is required for paper quote pricing and token metadata; the keyless endpoint is rate-limited and is not accepted for unattended paper processing.
 5. Sign in, start the Durable Object engine, and verify `/api/health`, D1, Durable Object binding, provider connectivity, and paper readiness. Readiness remains blocked while the engine is inactive.
