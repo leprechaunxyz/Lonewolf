@@ -27,6 +27,7 @@ export class JupiterPaperQuoteProvider {
   const receivedAt=Date.now();
   const inUnits=Number(result.inAmount),outUnits=Number(result.outAmount);
   if(!Number.isFinite(inUnits)||inUnits<=0||!Number.isFinite(outUnits)||outUnits<=0)throw new Error("Jupiter quote contains invalid token amounts");
+  if(BigInt(result.inAmount)!==BigInt(inputAmount))throw new Error("Jupiter quote input amount does not match the requested paper notional");
   const inputUi=inUnits/10**(request.side==="buy"?quote.decimals:token.decimals);
   const outputUi=outUnits/10**(request.side==="buy"?token.decimals:quote.decimals);
   const price=request.side==="buy"?inputUi/outputUi:outputUi/inputUi;
