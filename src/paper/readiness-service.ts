@@ -32,10 +32,12 @@ export async function evaluatePaperReadiness(
  if(mode!=="paper")blockers.push("paper_mode_not_enabled");
  if(missingSettings.length)blockers.push("paper_execution_configuration_incomplete");
  if(!environment.heliusApiKeyConfigured)blockers.push("helius_api_key_missing");
+ if(!environment.jupiterApiKeyConfigured)blockers.push("jupiter_api_key_missing_for_quote_and_token_metadata_rate_limits");
  if(!environment.birdeyeApiKeyConfigured)blockers.push("birdeye_api_key_missing_for_hourly_source_equity");
  if(counts.activeWallets===0)blockers.push("no_active_source_wallets");
  if(counts.qualifiedFollowedTraders===0)blockers.push("no_qualified_followed_traders");
  if(counts.completeRiskStates===0)blockers.push("no_complete_lifetime_risk_states");
+ if(counts.qualifiedFollowedTraders>counts.completeRiskStates)blockers.push("qualified_followers_with_incomplete_risk_state");
  const configuredQuote=settings.get("base_quote_mint")?.value,configuredCapital=Number(settings.get("paper_initial_capital_quote")?.value);
  if(mode==="paper"&&!baseline&&(fills?.count??0)===0)blockers.push("paper_runtime_baseline_not_initialized");
  if((fills?.count??0)>0&&!baseline)blockers.push("paper_runtime_baseline_missing_after_fills");
