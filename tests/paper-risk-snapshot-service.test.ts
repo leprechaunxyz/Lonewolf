@@ -42,4 +42,10 @@ describe("paper risk snapshot service",()=>{
   const mismatch=makeRuntime([]);
   await expect(buildPaperRiskSnapshot(mismatch,database(null),provider(),{traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000},1010)).rejects.toThrow("fill count");
  });
+
+ it("fails closed when trader-attributed cost basis differs from durable fills",async()=>{
+  const mismatched:PaperReplayRecord={...fillRecord,fill:{...fillRecord.fill,fee_quote:0.2}};
+  const rt=makeRuntime([mismatched]);
+  await expect(buildPaperRiskSnapshot(rt,database(null),provider(),{traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000},1010)).rejects.toThrow("trader-attributed inventory or cost basis");
+ });
 });
