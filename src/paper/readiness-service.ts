@@ -37,6 +37,7 @@ export async function evaluatePaperReadiness(
  if(counts.qualifiedFollowedTraders===0)blockers.push("no_qualified_followed_traders");
  if(counts.completeRiskStates===0)blockers.push("no_complete_lifetime_risk_states");
  const configuredQuote=settings.get("base_quote_mint")?.value,configuredCapital=Number(settings.get("paper_initial_capital_quote")?.value);
+ if(mode==="paper"&&!baseline&&(fills?.count??0)===0)blockers.push("paper_runtime_baseline_not_initialized");
  if((fills?.count??0)>0&&!baseline)blockers.push("paper_runtime_baseline_missing_after_fills");
  if(baseline&&(baseline.quote_mint!==configuredQuote||baseline.initial_capital_quote!==configuredCapital))blockers.push("paper_runtime_baseline_mismatch");
  const paused=await db.prepare("SELECT value FROM app_settings WHERE key='trading_paused'").first<{value:string}>();
