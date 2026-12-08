@@ -3,6 +3,7 @@ import {evaluatePaperBuyRisk,type PaperPortfolioRiskLimits,type PaperPortfolioRi
 import {executePersistentPaperOrder,type PaperRuntime} from "./paper-runtime.js";
 import type {PaperFill} from "./paper-executor.js";
 import type {PaperMarketQuote,JupiterPaperQuoteProvider} from "./jupiter-quote-provider.js";
+import type {PaperTokenSafetyService} from "./token-safety-service.js";
 
 export interface PaperCopyExecutionConfig {
  maxQuoteAgeMs:number;
@@ -25,7 +26,7 @@ export type PaperCopyExecutionResult={status:"filled";fill:PaperFill;quote:Paper
 
 /** Executes an already risk-approved copy plan in the persistent simulator only. */
 export async function executePaperCopyPlan(
- runtime:PaperRuntime,provider:JupiterPaperQuoteProvider,input:PaperCopyExecutionInput,config:PaperCopyExecutionConfig
+ runtime:PaperRuntime,provider:JupiterPaperQuoteProvider,tokenSafety:PaperTokenSafetyService,input:PaperCopyExecutionInput,config:PaperCopyExecutionConfig
 ):Promise<PaperCopyExecutionResult>{
  if(input.plan.action==="skip")return {status:"skipped",reason:input.plan.reason};
  if(!input.traderAddress.trim()||!input.idempotencyKey.trim()||!input.tokenMint.trim()||!input.quoteMint.trim())throw new Error("Paper copy execution identity fields are required");
