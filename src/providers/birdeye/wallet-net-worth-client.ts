@@ -73,7 +73,7 @@ export class BirdeyeWalletNetWorthClient {
    }
    if(items.length<PAGE_SIZE){
     if(total!==undefined&&assetCount!==total)throw new Error("Birdeye historical wallet pagination ended before the reported total");
-    return {walletAddress,checkpointAt,requestedAt:unixTime,resolution:"1h",totalValueUsd,assetCount,provider:"birdeye"};
+    return {walletAddress,checkpointAt,requestedAt:unixTime,resolution:"1h",totalValueUsd,assetCount,holdings:[...holdings.values()],holdingsComplete,provider:"birdeye"};
    }
   }
   throw new Error("Birdeye historical wallet inventory exceeds the pagination safety limit");
