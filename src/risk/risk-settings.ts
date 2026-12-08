@@ -26,7 +26,7 @@ const numericRules:Record<Exclude<RiskSettingKey,"mode"|"base_quote_mint">,{min:
 
 export function validateRiskSetting(key:string,value:string):{key:RiskSettingKey;value:string}{
  if(key==="mode"){
-  if(value!=="observe"&&value!=="paper")throw new Error("Only observe and paper modes are available; live mode is disabled.");
+  if(value!=="observe")throw new Error("Only observe mode is available until paper execution is connected; live mode is disabled.");
   return {key,value};
  }
  if(key==="base_quote_mint"){
