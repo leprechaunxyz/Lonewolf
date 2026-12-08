@@ -30,10 +30,10 @@ describe("rolling trader performance", () => {
     expect(result.maxDrawdownFraction).toBeCloseTo(0.25);
   });
 
-  it("caps drawdown fraction at 100% while preserving the full quote drawdown",()=>{
+  it("preserves drawdown fractions above 100% when the equity curve falls below zero",()=>{
     const result=analyzeRollingPerformance([trade("profit",10,2),trade("giveback",-20,1)],"trader-A",now);
     expect(result.maxDrawdownQuote).toBe(20);
-    expect(result.maxDrawdownFraction).toBe(1);
+    expect(result.maxDrawdownFraction).toBe(2);
   });
 
   it("does not qualify when the sample is too small or loss streak is disqualifying", () => {
