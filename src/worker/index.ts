@@ -198,15 +198,17 @@ export default {
         return json(payload, response.status);
       }
       if (request.method === "GET" && url.pathname === "/api/dashboard") {
-        const [traders, candidates, positions, setting, audit] = await Promise.all([
+        const [traders, candidates, positions, setting, modeSetting, quoteSetting] = await Promise.all([
           count(env.DB, "trader_profiles", "status = 'following'"),
           count(env.DB, "trader_profiles", "status = 'candidate'"),
           count(env.DB, "positions", "quantity > 0"),
           env.DB.prepare("SELECT value FROM app_settings WHERE key = 'trading_paused'").first<{value:string}>(),
-          env.DB.prepare("SELECT value FROM app_settings WHERE key = 'operating_mode'").first<{value:string}>()
+          env.DB.prepare("SELECT value FROM risk_configuration WHERE key = 'mode' AND enabled=1").first<{value:string}>(),
+          env.DB.prepare("SELECT value FROM risk_configuration WHERE key = 'base_quote_mint' AND enabled=1").first<{value:string}>()
         ]);
         return json({
-          mode: audit?.value ?? "observe",
+          mode: modeSetting?.value ?? "observe",
+          baseQuoteMint: quoteSetting?.value ?? null,
           tradingPaused: setting?.value !== "0",
           liveTradingEnabled: false,
           portfolioEquityQuote: null,
