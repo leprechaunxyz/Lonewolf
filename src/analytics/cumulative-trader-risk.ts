@@ -32,7 +32,7 @@ export function analyzeCumulativeTraderRisk(
  }
  const decision=evaluateTraderRisk({currentNetPnl:currentNetPnlQuote,profitHighWaterMark:profitHighWaterMarkQuote,consecutiveLosses});
  const allowedReasons=["three_consecutive_losses","profit_protection_giveback"] as const;
- const reasons=[...new Set([...previousReasons.filter((reason):reason is typeof allowedReasons[number]=>allowedReasons.includes(reason as typeof allowedReasons[number]),...decision.reasons])];
+ const reasons=[...new Set([...previousReasons.filter((reason):reason is typeof allowedReasons[number]=>allowedReasons.includes(reason as typeof allowedReasons[number])),...decision.reasons])];
  return {currentNetPnlQuote,profitHighWaterMarkQuote,consecutiveLosses,
   disqualified:previouslyDisqualified||decision.disqualified,reasons};
 }
