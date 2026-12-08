@@ -2,11 +2,6 @@ import {describe,expect,it,vi} from "vitest";
 import {JupiterPaperQuoteProvider} from "../src/paper/jupiter-quote-provider.js";
 import type {JupiterTokenClient} from "../src/providers/jupiter/token-client.js";
 import type {JupiterSwapQuoteClient} from "../src/providers/jupiter/swap-quote-client.js";
-function provider(side:"buy"|"sell",quoteResult:any){
- const tokens={getTokenByMint:vi.fn(async(mint:string)=>({id:mint,decimals:6}))} as unknown as JupiterTokenClient;
- const quotes={getQuote:vi.fn().mockResolvedValue({...quoteResult,transaction:null})} as unknown as JupiterSwapQuoteClient;
- return {provider:new JupiterPaperQuoteProvider(tokens,quotes),tokens,quotes};
-}
 describe("Jupiter paper quote provider",()=>{
  it("prices a buy from quote input and token output base units",async()=>{
   const {provider,quotes}=providerFor("buy",{inAmount:"1000000",outAmount:"5000000",priceImpactPct:"0.01"});
