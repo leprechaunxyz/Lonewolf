@@ -47,7 +47,7 @@ function toBaseUnits(amount:number,decimals:number):string{
  const shift=decimals-fraction.length+exponent;
  let units=BigInt(digits||"0");
  if(shift>=0)units*=10n**BigInt(shift);
- else {const divisor=10n**BigInt(-shift);units=(units+divisor/2n)/divisor;}
+ else {const divisor=10n**BigInt(-shift);units=units/divisor;}
  if(units<=0n)throw new RangeError("Paper quote amount is below the mint's smallest unit");
  return units.toString();
 }
