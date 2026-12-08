@@ -2,6 +2,7 @@ import { DASHBOARD_HTML } from "./dashboard.js";
 import { runWatchlistBackfill } from "./helius-service.js";
 import { LoneWolfEngine } from "./engine.js";
 import { rebuildWalletPositions } from "./rebuild-service.js";
+import { validateRiskSetting } from "../risk/risk-settings.js";
 export { LoneWolfEngine };
 
 interface D1Result<T = Record<string, unknown>> {
@@ -60,6 +61,20 @@ export default {
     if (!auth.ok) return json({ error: auth.error }, auth.status);
 
     try {
+      if (request.method === "GET" && url.pathname === "/api/settings") {
+        const result = await env.DB.prepare("SELECT key,value,enabled,updated_at FROM risk_configuration ORDER BY key").all();
+        return json({ items: result.results ?? [] });
+      }
+      if (request.method === "POST" && url.pathname === "/api/settings") {
+        const body = await request.json() as {key?:unknown;value?:unknown;enabled?:unknown};
+        if (typeof body.key !== "string" || typeof body.value !== "string") return json({error:"key and value are required strings"},400);
+        const setting = validateRiskSetting(body.key,body.value);
+        const enabled = body.enabled === false ? 0 : 1;
+        await env.DB.prepare("INSERT INTO risk_configuration(key,value,enabled,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,enabled=excluded.enabled,updated_at=datetime('now')")
+          .bind(setting.key,setting.value,enabled).run();
+        await audit(env.DB,"operator","RISK_SETTING_UPDATED",{key:setting.key,value:setting.value,enabled});
+        return json({ok:true,setting:{key:setting.key,value:setting.value,enabled}});
+      }
       if (request.method === "GET" && url.pathname === "/api/performance") {
         const result = await env.DB.prepare("SELECT wallet_address,quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction FROM trader_quote_performance ORDER BY window_end DESC,net_pnl_quote DESC LIMIT 200").all();
         return json({ items: result.results ?? [] });
