@@ -28,8 +28,8 @@ describe("refreshCandidateProfiles",()=>{
   const {db,writes}=makeDb(false);
   const result=await refreshCandidateProfiles(db);
   expect(result.unscored).toBe(1);
-  expect(writes.some(w=>w.sql.includes("risk_configuration_incomplete"))).toBe(true);
-  const update=writes.find(w=>w.sql.includes("risk_configuration_incomplete"));
+  expect(writes.some(w=>w.values.some(value=>value==="risk_configuration_incomplete"))).toBe(true);
+  const update=writes.find(w=>w.values.some(value=>value==="risk_configuration_incomplete"));
   expect(update?.sql).toContain("status=CASE WHEN status='following' THEN 'candidate' ELSE status END");
  });
  it("demotes a previously followed wallet when scoring weights are invalid",async()=>{
