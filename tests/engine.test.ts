@@ -1,7 +1,7 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 const mocks=vi.hoisted(()=>({
  backfill:vi.fn(),rebuild:vi.fn(),candidates:vi.fn(),following:vi.fn(),
- createContext:vi.fn(),sourceEquity:vi.fn(),processSignals:vi.fn()
+ createContext:vi.fn(),sourceEquity:vi.fn(),processSignals:vi.fn(),markPortfolio:vi.fn()
 }));
 vi.mock("../src/worker/helius-service.js",()=>({runWatchlistBackfill:mocks.backfill}));
 vi.mock("../src/worker/rebuild-service.js",()=>({rebuildWalletPositions:mocks.rebuild}));
@@ -10,6 +10,7 @@ vi.mock("../src/worker/following-service.js",()=>({rebalanceFollowingTraders:moc
 vi.mock("../src/paper/runtime-factory.js",()=>({createPaperRuntimeContext:mocks.createContext}));
 vi.mock("../src/paper/event-time-source-equity-service.js",()=>({BirdeyeEventTimeSourceEquityService:{fromApiKey:mocks.sourceEquity}}));
 vi.mock("../src/paper/signal-processor.js",()=>({processPaperCopySignals:mocks.processSignals}));
+vi.mock("../src/paper/risk-snapshot-service.js",()=>({refreshPaperPortfolioRiskSnapshot:mocks.markPortfolio}));
 import {LoneWolfEngine} from "../src/worker/engine.js";
 function harness(mode:"observe"|"paper"="observe",options:{active?:boolean;helius?:string;birdeye?:string;jupiter?:string}={}){
  const values=new Map<string,unknown>([["active",options.active??true]]);
@@ -39,6 +40,7 @@ beforeEach(()=>{
  mocks.createContext.mockResolvedValue({runtime:{},configuration:{}});
  mocks.sourceEquity.mockReturnValue({resolve:vi.fn()});
  mocks.processSignals.mockResolvedValue({enabled:true,scanned:1,filled:1,skipped:0,retried:0,errors:[]});
+ mocks.markPortfolio.mockResolvedValue({snapshot:{equityQuote:500},markPrices:{},asOf:Date.now()});
 });
 describe("LONE WOLF Durable Object engine",()=>{
  it("does not run while the engine is inactive",async()=>{
@@ -73,6 +75,7 @@ describe("LONE WOLF Durable Object engine",()=>{
   await engine.alarm();
   expect(mocks.createContext).toHaveBeenCalledWith(expect.anything(),"jupiter","birdeye");
   expect(mocks.sourceEquity).toHaveBeenCalledWith(expect.anything(),"birdeye");
+  expect(mocks.markPortfolio).toHaveBeenCalledWith(expect.anything(),expect.anything(),expect.anything(),expect.objectContaining({quoteMint:undefined}),expect.any(Number));
   expect(mocks.processSignals).toHaveBeenCalledWith(expect.objectContaining({
    context:expect.anything(),nowMs:expect.any(Number),maxEvents:20
   }));
