@@ -14,7 +14,7 @@ function database(initial:{baseline?:any;fills?:number}={}){
    },
    async run(){
     calls.push(sql);
-    if(sql.includes("INSERT OR IGNORE INTO paper_runtime_baseline")&&!baseline)baseline={quote_mint:args[1],initial_capital_quote:args[2]};
+    if(sql.includes("INSERT OR IGNORE INTO paper_runtime_baseline")&&!baseline)baseline={quote_mint:args[0],initial_capital_quote:args[1]};
     return {meta:{changes:1}};
    },
    async all<T>(){return {results:[]} as {results?:T[]}}
