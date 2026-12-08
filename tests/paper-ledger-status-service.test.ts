@@ -18,7 +18,7 @@ function database(options:{baseline?:any;records?:PaperReplayRecord[];fillCount?
   const statement:any={
    bind(){return statement},
    async first(){if(sql.includes("paper_runtime_baseline"))return baseline;if(sql.includes("paper_fills"))return {count:options.fillCount??records.length};if(sql.includes("paper_orders"))return {count:options.planned??0};return null;},
-   async all(){if(sql.includes("FROM paper_orders o JOIN paper_fills"))return {results:records.map(r=>({trader_address:r.traderAddress,request_json:JSON.stringify(r.request),...r.fill}))};return {results:[]};},
+   async all(){if(sql.includes("FROM paper_orders o JOIN paper_fills"))return {results:records.map(r=>({trader_address:r.traderAddress,order_token_mint:r.request.tokenMint,order_quote_mint:r.request.quoteMint,order_side:r.request.side,requested_quantity:r.request.tokenQuantity,request_json:JSON.stringify(r.request),...r.fill}))};return {results:[]};},
    async run(){return {meta:{changes:0}}}
   };return statement;
  }} as unknown as PaperD1Database;
