@@ -20,6 +20,11 @@ describe("trader scoring", () => {
   it("requires weights to sum to one", () => {
     expect(() => scoreTraderCandidate(performance, { ...weights, return: 0.1 }, targets)).toThrow(/sum to 1/);
   });
+  it("requires exactly the five supported scoring weights",()=>{
+    const {sampleReliability,...four}=weights;
+    expect(()=>scoreTraderCandidate(performance,four as any,targets)).toThrow(/All five scoring weights/);
+    expect(()=>scoreTraderCandidate(performance,{...weights,extra:0} as any,targets)).toThrow(/All five scoring weights/);
+  });
   it("rejects malformed performance metrics instead of rewarding them",()=>{
     expect(()=>scoreTraderCandidate({...performance,maxDrawdownFraction:Number.NaN},weights,targets)).toThrow(/maxDrawdownFraction must be finite/);
     expect(()=>scoreTraderCandidate({...performance,maxDrawdownFraction:-0.1},weights,targets)).toThrow(/must be non-negative/);
