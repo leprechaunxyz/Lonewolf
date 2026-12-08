@@ -73,17 +73,25 @@ export class D1PaperStore {
 
   async listFilledOrderRequests():Promise<PaperReplayRecord[]>{
     const result=await this.db.prepare(
-      "SELECT o.trader_address,o.request_json,f.idempotency_key,f.token_quantity,f.execution_price_quote,f.notional_quote,f.fee_quote,f.realized_pnl_quote,f.filled_at FROM paper_orders o JOIN paper_fills f ON f.idempotency_key=o.idempotency_key ORDER BY f.rowid ASC"
-    ).all<{trader_address:string;request_json:string}&PaperFillRecord>();
-    return (result.results??[]).map(row=>({
-      traderAddress:row.trader_address,
-      request:JSON.parse(row.request_json) as PaperOrderRequest,
-      fill:{
-        idempotency_key:row.idempotency_key,token_quantity:row.token_quantity,
-        execution_price_quote:row.execution_price_quote,notional_quote:row.notional_quote,
-        fee_quote:row.fee_quote,realized_pnl_quote:row.realized_pnl_quote,filled_at:row.filled_at
+      "SELECT o.trader_address,o.token_mint AS order_token_mint,o.quote_mint AS order_quote_mint,o.side AS order_side,o.requested_quantity,o.request_json,f.idempotency_key,f.token_quantity,f.execution_price_quote,f.notional_quote,f.fee_quote,f.realized_pnl_quote,f.filled_at FROM paper_orders o JOIN paper_fills f ON f.idempotency_key=o.idempotency_key ORDER BY f.rowid ASC"
+    ).all<{trader_address:string;order_token_mint:string;order_quote_mint:string;order_side:"buy"|"sell";requested_quantity:number;request_json:string}&PaperFillRecord>();
+    return (result.results??[]).map(row=>{
+      const request=JSON.parse(row.request_json) as PaperOrderRequest;
+      if(!request||request.idempotencyKey!==row.idempotency_key||request.tokenMint!==row.order_token_mint||
+        request.quoteMint!==row.order_quote_mint||request.side!==row.order_side||
+        request.tokenQuantity!==row.requested_quantity||request.tokenQuantity!==row.token_quantity){
+        throw new Error("Paper order request does not reconcile with its persisted order and fill columns");
       }
-    }));
+      return {
+        traderAddress:row.trader_address,
+        request,
+        fill:{
+          idempotency_key:row.idempotency_key,token_quantity:row.token_quantity,
+          execution_price_quote:row.execution_price_quote,notional_quote:row.notional_quote,
+          fee_quote:row.fee_quote,realized_pnl_quote:row.realized_pnl_quote,filled_at:row.filled_at
+        }
+      };
+    });
   }
 
   async rejectOrphanedPlannedOrders():Promise<number>{
