@@ -100,4 +100,12 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(mocks.processSignals).not.toHaveBeenCalled();
   expect(values.get("lastPaperSignalError")).toContain("JUPITER_API_KEY");
  });
+
+ it("records portfolio mark failures without stopping paper signal processing",async()=>{
+  mocks.markPortfolio.mockRejectedValue(new Error("Jupiter mark quote unavailable"));
+  const {engine,values}=harness("paper");
+  await engine.alarm();
+  expect(values.get("lastPaperRiskMarkError")).toContain("Jupiter mark quote unavailable");
+  expect(mocks.processSignals).toHaveBeenCalledOnce();
+ });
 });
