@@ -5,6 +5,8 @@ export const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 
 export interface HeliusTransactionLike {
   signature?: string;
+  parserStatus?: string;
+  parsed?: HeliusTransactionLike;
   slot?: number;
   blockTime?: number;
   transactionIndex?: number;
@@ -43,15 +45,27 @@ export function normalizeHeliusTransaction(
   tx: HeliusTransactionLike,
   options: HeliusNormalizationOptions
 ): HeliusNormalizationResult {
-  const signature = tx.signature;
-  const slot = tx.slot;
-  const blockTime = tx.blockTime;
+  const raw = tx;
+  const parsed = raw.parsed && typeof raw.parsed === "object" ? raw.parsed : raw;
+  if (raw.parserStatus && raw.parserStatus !== "success" && raw.parserStatus !== "parsed") {
+    return { event: null, acceptedAsTrade: false, reason: "helius_parser_status_" + raw.parserStatus };
+  }
+  const normalized: HeliusTransactionLike = {
+    ...parsed,
+    signature: raw.signature ?? parsed.signature,
+    slot: raw.slot ?? parsed.slot,
+    blockTime: raw.blockTime ?? parsed.blockTime,
+    transactionIndex: raw.transactionIndex ?? parsed.transactionIndex
+  };
+  const signature = normalized.signature;
+  const slot = normalized.slot;
+  const blockTime = normalized.blockTime;
   if (!signature || !Number.isSafeInteger(slot) || !Number.isSafeInteger(blockTime)) {
     return { event: null, acceptedAsTrade: false, reason: "missing_transaction_identity_or_time" };
   }
-  const eventIndex = Number.isSafeInteger(tx.transactionIndex) ? tx.transactionIndex! : 0;
-  const type = String(tx.summary?.type ?? "").toLowerCase();
-  const affectedMints = [...new Set((tx.tokenTransfers ?? []).filter(t => t.mint && (t.fromUserAccount === options.walletAddress || t.toUserAccount === options.walletAddress)).map(t => t.mint!))];
+  const eventIndex = Number.isSafeInteger(normalized.transactionIndex) ? normalized.transactionIndex! : 0;
+  const type = String(normalized.summary?.type ?? "").toLowerCase();
+  const affectedMints = [...new Set((normalized.tokenTransfers ?? []).filter(t => t.mint && (t.fromUserAccount === options.walletAddress || t.toUserAccount === options.walletAddress)).map(t => t.mint!))];
   const eventBase = {
     eventId: signature + ":" + eventIndex,
     signature,
@@ -75,13 +89,13 @@ export function normalizeHeliusTransaction(
   }
 
   const deltas = new Map<string, number>();
-  for (const transfer of tx.tokenTransfers ?? []) {
+  for (const transfer of normalized.tokenTransfers ?? []) {
     if (!transfer.mint || !Number.isFinite(transfer.tokenAmount) || transfer.tokenAmount! <= 0) continue;
     const direction = transfer.toUserAccount === options.walletAddress ? 1
       : transfer.fromUserAccount === options.walletAddress ? -1 : 0;
     if (direction !== 0) deltas.set(transfer.mint, (deltas.get(transfer.mint) ?? 0) + direction * transfer.tokenAmount!);
   }
-  for (const transfer of tx.nativeTransfers ?? []) {
+  for (const transfer of normalized.nativeTransfers ?? []) {
     if (!Number.isFinite(transfer.amount) || transfer.amount! <= 0) continue;
     const direction = transfer.toUserAccount === options.walletAddress ? 1
       : transfer.fromUserAccount === options.walletAddress ? -1 : 0;
@@ -108,7 +122,7 @@ export function normalizeHeliusTransaction(
     };
   }
   const side = tokenDelta > 0 ? "buy" : "sell";
-  const feeQuoteAmount = options.feeToQuote(tx, quoteMint);
+  const feeQuoteAmount = options.feeToQuote(normalized, quoteMint);
   if (feeQuoteAmount === undefined || !Number.isFinite(feeQuoteAmount) || feeQuoteAmount < 0) {
     return {
       event: { ...eventBase, classification: "unknown" },
