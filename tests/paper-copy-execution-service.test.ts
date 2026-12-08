@@ -34,13 +34,13 @@ describe("paper copy execution service",()=>{
  });
  it("blocks quotes above the configured price impact and rejects invalid config",async()=>{
   const rt=runtime(),quotes=provider(0.1);
-  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:3",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact");
-  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:4",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},{...config,maxPriceImpactFraction:2})).rejects.toThrow("explicitly configured");
+  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:3",tokenMint:"TOKEN",quoteMint:"USDC",portfolioRisk:{snapshot:riskSnapshot,limits:riskLimits,globalStopEngaged:false},plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact");
+  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:4",tokenMint:"TOKEN",quoteMint:"USDC",portfolioRisk:{snapshot:riskSnapshot,limits:riskLimits,globalStopEngaged:false},plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},{...config,maxPriceImpactFraction:2})).rejects.toThrow("explicitly configured");
  });
 
  it("blocks a paper order when Jupiter omits price impact",async()=>{
   const rt=runtime(),quotes=provider(null);
-  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:5",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact is unavailable");
+  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:5",tokenMint:"TOKEN",quoteMint:"USDC",portfolioRisk:{snapshot:riskSnapshot,limits:riskLimits,globalStopEngaged:false},plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact is unavailable");
   expect(rt.store.createOrder).not.toHaveBeenCalled();
  });
 
