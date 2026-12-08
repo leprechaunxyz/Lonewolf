@@ -29,14 +29,16 @@ export class BirdeyeEventTimeSourceEquityService {
   const snapshot=await this.netWorth.getHourlyNetWorthUsd(request.walletAddress,request.eventTime,now);
   if(snapshot.checkpointAt!==checkpointAt)throw new Error("Birdeye returned an unexpected hourly source-equity checkpoint");
   if(!snapshot.holdingsComplete)throw new Error("Historical source-wallet inventory is incomplete; event-time equity cannot be trusted");
-  if(snapshot.assetCount!==snapshot.holdings.length)throw new Error("Historical source-wallet holdings could not be fully identified and deduplicated");
+  const uniqueAssetCount=snapshot.holdings.length;
   const meta=await this.db.prepare("SELECT total_value_usd,asset_count,holdings_complete FROM historical_wallet_snapshot_meta WHERE wallet_address=? AND checkpoint_at=?")
    .bind(request.walletAddress,checkpointAt).first<SnapshotMeta>();
   if(meta){
-   if(meta.total_value_usd!==snapshot.totalValueUsd||meta.asset_count!==snapshot.assetCount||meta.holdings_complete!==1)throw new Error("Stored hourly source-wallet snapshot conflicts with provider inventory");
+   if(meta.total_value_usd!==snapshot.totalValueUsd||meta.asset_count!==uniqueAssetCount||meta.holdings_complete!==1)throw new Error("Stored hourly source-wallet snapshot conflicts with provider inventory");
   }else{
    await this.db.prepare("INSERT OR IGNORE INTO historical_wallet_snapshot_meta(wallet_address,checkpoint_at,total_value_usd,asset_count,holdings_complete,provider) VALUES(?,?,?,?,1,'birdeye')")
-    .bind(request.walletAddress,checkpointAt,snapshot.totalValueUsd,snapshot.assetCount).run();
+    .bind(request.walletAddress,checkpointAt,snapshot.totalValueUsd,uniqueAssetCount).run();
+   const insertedMeta=await this.db.prepare("SELECT total_value_usd,asset_count,holdings_complete FROM historical_wallet_snapshot_meta WHERE wallet_address=? AND checkpoint_at=?").bind(request.walletAddress,checkpointAt).first<SnapshotMeta>();
+   if(!insertedMeta||insertedMeta.total_value_usd!==snapshot.totalValueUsd||insertedMeta.asset_count!==uniqueAssetCount||insertedMeta.holdings_complete!==1)throw new Error("Hourly source-wallet snapshot metadata conflicts with immutable data");
   }
   for(const holding of snapshot.holdings){
    const stored=await this.db.prepare("SELECT token_mint,quantity,price_usd_at_checkpoint,value_usd FROM historical_wallet_holdings WHERE wallet_address=? AND checkpoint_at=? AND token_mint=?")
@@ -46,6 +48,8 @@ export class BirdeyeEventTimeSourceEquityService {
    }else{
     await this.db.prepare("INSERT OR IGNORE INTO historical_wallet_holdings(wallet_address,checkpoint_at,token_mint,quantity,price_usd_at_checkpoint,value_usd,provider) VALUES(?,?,?,?,?,?,'birdeye')")
      .bind(request.walletAddress,checkpointAt,holding.mint,holding.quantity,holding.priceUsdAtCheckpoint,holding.valueUsd).run();
+    const insertedHolding=await this.db.prepare("SELECT token_mint,quantity,price_usd_at_checkpoint,value_usd FROM historical_wallet_holdings WHERE wallet_address=? AND checkpoint_at=? AND token_mint=?").bind(request.walletAddress,checkpointAt,holding.mint).first<SnapshotHolding>();
+    if(!insertedHolding||insertedHolding.quantity!==holding.quantity||insertedHolding.price_usd_at_checkpoint!==holding.priceUsdAtCheckpoint||insertedHolding.value_usd!==holding.valueUsd)throw new Error("Hourly source-wallet holding conflicts with immutable data");
    }
   }
   const quotePriceUsd=await this.getHistoricalPrice(request.quoteMint,request.eventTime);
@@ -60,10 +64,10 @@ export class BirdeyeEventTimeSourceEquityService {
   const equityQuote=totalValueUsd/quotePriceUsd;
   if(!Number.isFinite(equityQuote)||equityQuote<=0)throw new Error("Historical source-wallet quote equity is invalid");
   await this.db.prepare("INSERT OR IGNORE INTO historical_event_time_equity(wallet_address,quote_mint,signature,event_time,checkpoint_at,total_value_usd,quote_price_usd,equity_quote,asset_count,resolution,provider) VALUES(?,?,?,?,?,?,?,?,?,'hourly_balances_repriced_at_event','birdeye')")
-   .bind(request.walletAddress,request.quoteMint,request.signature,request.eventTime,checkpointAt,totalValueUsd,quotePriceUsd,equityQuote,snapshot.assetCount).run();
+   .bind(request.walletAddress,request.quoteMint,request.signature,request.eventTime,checkpointAt,totalValueUsd,quotePriceUsd,equityQuote,uniqueAssetCount).run();
   const saved=await this.db.prepare("SELECT event_time,checkpoint_at,total_value_usd,quote_price_usd,equity_quote,asset_count FROM historical_event_time_equity WHERE wallet_address=? AND quote_mint=? AND signature=?")
    .bind(request.walletAddress,request.quoteMint,request.signature).first<CachedEventEquity>();
-  if(!saved||saved.event_time!==request.eventTime||saved.checkpoint_at!==checkpointAt||saved.total_value_usd!==totalValueUsd||saved.quote_price_usd!==quotePriceUsd||saved.equity_quote!==equityQuote||saved.asset_count!==snapshot.assetCount)throw new Error("Event-time source-equity record conflicts with existing immutable data");
+  if(!saved||saved.event_time!==request.eventTime||saved.checkpoint_at!==checkpointAt||saved.total_value_usd!==totalValueUsd||saved.quote_price_usd!==quotePriceUsd||saved.equity_quote!==equityQuote||saved.asset_count!==uniqueAssetCount)throw new Error("Event-time source-equity record conflicts with existing immutable data");
   return resultFrom(request,saved,checkpointAgeSeconds);
  }
  private async getHistoricalPrice(mint:string,eventTime:number):Promise<number>{
