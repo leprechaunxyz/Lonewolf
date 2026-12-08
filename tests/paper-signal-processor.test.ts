@@ -9,7 +9,7 @@ const nowSeconds=1_700_000_200;
 function event(side:"buy"|"sell"="buy"):WalletActivityEvent{
  return {eventId:"signature:0",signature:"signature",slot:100,eventIndex:0,blockTime:1_700_000_100,walletAddress:"trader",classification:"swap_trade",tokenMint:"TOKEN",side,tokenAmount:2,quoteMint:"USDC",quoteAmount:100,feeQuoteAmount:0};
 }
-function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[]}={}){
+function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any}={}){
  const calls:Array<{sql:string;args:unknown[]}>=[];
  const row=options.event??event();
  const db={prepare:(sql:string)=>{
@@ -20,7 +20,7 @@ function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;
     if(sql.includes("FROM risk_configuration WHERE key='mode'"))return {value:"paper",enabled:1} as T;
     if(sql.includes("FROM app_settings"))return {value:options.stop??"0"} as T;
     if(sql.includes("FROM paper_signal_attempts"))return (options.attempt??null) as T|null;
-    if(sql.includes("FROM paper_fills"))return null;
+    if(sql.includes("FROM paper_fills"))return (options.fillExists??null) as T|null;
     if(sql.includes("FROM trader_risk_state"))return {history_complete:1,disqualified:row.side==="sell"?1:0} as T;
     if(sql.includes("FROM wallet_history_integrity"))return null;
     if(sql.includes("FROM position_integrity"))return null;
@@ -75,5 +75,23 @@ describe("paper source signal processor",()=>{
   expect(result.errors[0]?.error).toContain("temporarily unavailable");
   expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(false);
   expect(memory.calls.some(c=>c.sql.includes("INSERT INTO paper_signal_attempts")&&c.sql.includes("status='retry'")&&String(c.args[3]).includes("temporarily unavailable"))).toBe(true);
+ });
+
+ it("recovers a durable fill after a crash before the source event was acknowledged",async()=>{
+  const memory=database({attempt:{attempts:1,status:"retry",reason:"worker restarted"},fillExists:{idempotency_key:"paper:signature:0:attempt:1"}});
+  const result=await processPaperCopySignals({db:memory.db,context:context(),sourceEquity,nowMs:nowSeconds*1000});
+  expect(result).toMatchObject({filled:1,skipped:0,retried:0});
+  expect(sourceEquity.resolve).not.toHaveBeenCalled();
+  expect(mocks.executeCopy).not.toHaveBeenCalled();
+  expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(true);
+  expect(memory.calls.some(c=>c.sql.includes("status=excluded.status")&&c.args[2]==="filled")).toBe(true);
+ });
+ it("permanently skips stale source events rather than catching up old entries",async()=>{
+  const stale={...event(),blockTime:nowSeconds-6*24*60*60};
+  const memory=database({event:stale});
+  const result=await processPaperCopySignals({db:memory.db,context:context(),sourceEquity,nowMs:nowSeconds*1000});
+  expect(result.skipped).toBe(1);
+  expect(sourceEquity.resolve).not.toHaveBeenCalled();
+  expect(mocks.executeCopy).not.toHaveBeenCalled();
  });
 });
