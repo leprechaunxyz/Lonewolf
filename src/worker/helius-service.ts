@@ -1,5 +1,6 @@
 import { normalizeHeliusTransaction, NATIVE_SOL_MINT, WRAPPED_SOL_MINT, type HeliusTransactionLike } from "../providers/helius/normalize-transaction.js";
 import { D1EventStore, type D1Binding } from "../storage/d1-event-store.js";
+import { JupiterPriceClient } from "../providers/jupiter/price-client.js";
 
 interface D1QueryStatement {
   bind(...values: unknown[]): D1QueryStatement;
@@ -23,6 +24,7 @@ export interface WatchlistBackfillResult {
   normalizedEvents: number;
   acceptedTrades: number;
   completeWallets: number;
+  priceDataAvailable: boolean;
   errors: Array<{walletAddress: string; error: string}>;
 }
 
@@ -34,7 +36,8 @@ export async function runWatchlistBackfill(
   db: D1QueryBinding,
   apiKey: string,
   nowSeconds = Math.floor(Date.now() / 1000),
-  maxPagesPerWallet = 2
+  maxPagesPerWallet = 2,
+  jupiterApiKey?: string
 ): Promise<WatchlistBackfillResult> {
   if (!apiKey.trim()) throw new Error("HELIUS_API_KEY is not configured");
   if (!Number.isInteger(maxPagesPerWallet) || maxPagesPerWallet < 1 || maxPagesPerWallet > 10) {
@@ -42,9 +45,18 @@ export async function runWatchlistBackfill(
   }
   const wallets = (await db.prepare("SELECT wallet_address FROM wallet_watchlist WHERE status='active' ORDER BY added_at LIMIT 100").all<WatchRow>()).results ?? [];
   const store = new D1EventStore(db);
+  let prices: Record<string, {usdPrice:number}> = {};
+  try {
+    prices = await new JupiterPriceClient({apiKey:jupiterApiKey}).getPrices([
+      WRAPPED_SOL_MINT,
+      "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
+    ]);
+    result.priceDataAvailable = Object.keys(prices).length > 0;
+  } catch { prices = {}; }
   const result: WatchlistBackfillResult = {
     walletsScanned: wallets.length, pagesScanned: 0, transactionsSeen: 0,
-    normalizedEvents: 0, acceptedTrades: 0, completeWallets: 0, errors: []
+    normalizedEvents: 0, acceptedTrades: 0, completeWallets: 0, priceDataAvailable: false, errors: []
   };
 
   for (const wallet of wallets) {
@@ -77,8 +89,12 @@ export async function runWatchlistBackfill(
             quoteMints: new Set(["So11111111111111111111111111111111111111112", NATIVE_SOL_MINT, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"]),
             feeToQuote: (tx, quoteMint) => {
               if (!Number.isFinite(tx.fee) || tx.fee! < 0) return undefined;
-              if (quoteMint === WRAPPED_SOL_MINT || quoteMint === NATIVE_SOL_MINT) return tx.fee! / 1_000_000_000;
-              return undefined;
+              const feeSol = tx.fee! / 1_000_000_000;
+              if (quoteMint === WRAPPED_SOL_MINT || quoteMint === NATIVE_SOL_MINT) return feeSol;
+              const quoteUsd = prices[quoteMint]?.usdPrice;
+              const solUsd = prices[WRAPPED_SOL_MINT]?.usdPrice;
+              if (!quoteUsd || !solUsd) return undefined;
+              return feeSol * solUsd / quoteUsd;
             }
           });
           if (normalized.event) {
