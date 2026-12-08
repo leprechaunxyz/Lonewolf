@@ -46,7 +46,7 @@ function assertRequiredSecrets(settings){
 }
 function assertRequiredSchema(schema){
  const tables=new Set((schema?.result?.[0]?.results||[]).map(row=>row.name));
- const required=["wallet_watchlist","ingestion_checkpoints","ingestion_events","trader_profiles","trade_ledger","positions","wallet_history_integrity","trader_base_quote_performance","trader_base_quote_risk_state","paper_orders","paper_fills","paper_signal_attempts","paper_runtime_baseline","paper_portfolio_state"];
+ const required=["app_settings","audit_log","historical_event_time_equity","historical_portfolio_equity","historical_token_prices","historical_wallet_holdings","historical_wallet_snapshot_meta","ingestion_checkpoints","ingestion_events","market_price_snapshots","paper_fills","paper_orders","paper_portfolio_state","paper_runtime_baseline","paper_signal_attempts","position_integrity","positions","profit_sweeps","risk_configuration","trade_ledger","trader_base_quote_performance","trader_base_quote_risk_state","trader_portfolio_snapshots","trader_profiles","trader_quote_performance","trader_risk_state","wallet_discovery_evidence","wallet_discovery_state","wallet_history_integrity","wallet_watchlist","webhook_inbox"];
  const missing=required.filter(name=>!tables.has(name));
  if(missing.length)throw new Error("Refusing deployment: required D1 tables are missing: "+missing.join(", "));
 }
