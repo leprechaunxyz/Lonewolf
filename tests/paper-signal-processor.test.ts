@@ -10,7 +10,7 @@ const nowSeconds=1_700_000_200;
 function event(side:"buy"|"sell"="buy"):WalletActivityEvent{
  return {eventId:"signature:0",signature:"signature",slot:100,eventIndex:0,blockTime:1_700_000_100,walletAddress:"trader",classification:"swap_trade",tokenMint:"TOKEN",side,tokenAmount:2,quoteMint:"USDC",quoteAmount:100,feeQuoteAmount:0};
 }
-function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any;traderStatus?:string;qualificationStatus?:string|null}={}){
+function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any;traderStatus?:string;qualificationStatus?:string|null;earlierUnprocessed?:boolean}={}){
  const calls:Array<{sql:string;args:unknown[]}>=[];
  const row=options.event??event();
  const db={prepare:(sql:string)=>{
@@ -21,6 +21,7 @@ function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;
     if(sql.includes("FROM risk_configuration WHERE key='mode'"))return {value:"paper",enabled:1} as T;
     if(sql.includes("FROM app_settings"))return {value:options.stop??"0"} as T;
     if(sql.includes("FROM paper_runtime_baseline"))return {started_at:1_700_000_000} as T;
+    if(sql.includes("FROM ingestion_events")&&sql.includes("slot<?"))return options.earlierUnprocessed?{event_id:"earlier-event"} as T:null;
     if(sql.includes("FROM paper_signal_attempts"))return (options.attempt??null) as T|null;
     if(sql.includes("FROM paper_fills"))return (options.fillExists??null) as T|null;
     if(sql.includes("FROM trader_base_quote_risk_state"))return {history_complete:1,disqualified:row.side==="sell"?1:0} as T;
@@ -62,6 +63,14 @@ describe("paper source signal processor",()=>{
   expect(sourceEquity.resolve).not.toHaveBeenCalled();
   expect(mocks.executeCopy).not.toHaveBeenCalled();
   expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(true);
+ });
+ it("does not let later events overtake an earlier unprocessed event from the same trader",async()=>{
+  const memory=database({earlierUnprocessed:true});
+  const result=await processPaperCopySignals({db:memory.db,context:context(),sourceEquity,nowMs:nowSeconds*1000});
+  expect(result).toMatchObject({enabled:true,scanned:1,filled:0,skipped:0,retried:0});
+  expect(mocks.executeCopy).not.toHaveBeenCalled();
+  expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(false);
+  expect(memory.calls.some(c=>c.sql.includes("slot<?"))).toBe(true);
  });
  it("continues mirroring a disqualified trader's risk-reducing partial sell",async()=>{
   const memory=database({event:event("sell")}),ctx=context();
