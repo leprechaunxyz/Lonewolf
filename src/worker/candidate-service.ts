@@ -28,12 +28,25 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
   "minimum_win_rate","minimum_profit_factor","maximum_drawdown_fraction"
  ];
  const configured=required.every(key=>settings.has(key));
+ const thresholds={
+  minimumCompletedTrades:Number(settings.get("minimum_completed_trades")),
+  minimumNetProfitQuote:Number(settings.get("minimum_net_profit_quote")),
+  minimumWinRate:Number(settings.get("minimum_win_rate")),
+  minimumProfitFactor:Number(settings.get("minimum_profit_factor")),
+  maximumDrawdownFraction:Number(settings.get("maximum_drawdown_fraction"))
+ };
+ const thresholdsValid=Number.isInteger(thresholds.minimumCompletedTrades)&&thresholds.minimumCompletedTrades>=1&&
+  Number.isFinite(thresholds.minimumNetProfitQuote)&&thresholds.minimumNetProfitQuote>=0&&
+  Number.isFinite(thresholds.minimumWinRate)&&thresholds.minimumWinRate>=0&&thresholds.minimumWinRate<=1&&
+  Number.isFinite(thresholds.minimumProfitFactor)&&thresholds.minimumProfitFactor>=0&&
+  Number.isFinite(thresholds.maximumDrawdownFraction)&&thresholds.maximumDrawdownFraction>0&&thresholds.maximumDrawdownFraction<=1;
  const result:CandidateRefreshResult={scored:0,qualified:0,unqualified:0,unscored:0,quoteMint};
  for(const address of addresses){
   await db.prepare("INSERT OR IGNORE INTO trader_profiles(address,status) VALUES(?,'candidate')").bind(address).run();
-  if(!configured||!quoteMint){
-   await db.prepare("UPDATE trader_profiles SET status=CASE WHEN status='following' THEN 'candidate' ELSE status END,qualification_status='unscored',qualification_reason='risk_configuration_incomplete',quote_mint=?,updated_at=datetime('now') WHERE address=?")
-    .bind(quoteMint,address).run();
+  if(!configured||!quoteMint||!thresholdsValid){
+   const reason=!configured||!quoteMint?"risk_configuration_incomplete":"invalid_scoring_configuration";
+   await db.prepare("UPDATE trader_profiles SET status=CASE WHEN status='following' THEN 'candidate' ELSE status END,qualification_status='unscored',qualification_reason=?,quote_mint=?,updated_at=datetime('now') WHERE address=?")
+    .bind(reason,quoteMint,address).run();
    result.unscored++;continue;
   }
   const riskState=await db.prepare("SELECT history_complete,disqualified,disqualification_reasons FROM trader_base_quote_risk_state WHERE wallet_address=? AND base_quote_mint=?")
@@ -98,12 +111,12 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
    result.unscored++;continue;
   }
   const reasons:string[]=[];
-  if(performance.completedTrades<Number(settings.get("minimum_completed_trades")))reasons.push("insufficient_trade_sample");
-  if(performance.netPnlQuote<Number(settings.get("minimum_net_profit_quote")))reasons.push("net_profit_below_threshold");
-  if(performance.winRate<Number(settings.get("minimum_win_rate")))reasons.push("win_rate_below_threshold");
+  if(performance.completedTrades<thresholds.minimumCompletedTrades)reasons.push("insufficient_trade_sample");
+  if(performance.netPnlQuote<thresholds.minimumNetProfitQuote)reasons.push("net_profit_below_threshold");
+  if(performance.winRate<thresholds.minimumWinRate)reasons.push("win_rate_below_threshold");
   const effectiveProfitFactor=performance.profitFactor??(performance.netPnlQuote>0?Number.POSITIVE_INFINITY:0);
-  if(effectiveProfitFactor<Number(settings.get("minimum_profit_factor")))reasons.push("profit_factor_below_threshold");
-  if(performance.maxDrawdownFraction>Number(settings.get("maximum_drawdown_fraction")))reasons.push("drawdown_above_threshold");
+  if(effectiveProfitFactor<thresholds.minimumProfitFactor)reasons.push("profit_factor_below_threshold");
+  if(performance.maxDrawdownFraction>thresholds.maximumDrawdownFraction)reasons.push("drawdown_above_threshold");
   if(performance.consecutiveLosses>=3)reasons.push("three_consecutive_losses");
   const qualificationStatus=reasons.length===0?"qualified":"not_qualified";
   await db.prepare("UPDATE trader_profiles SET score=?,rolling_net_pnl=?,win_rate=?,completed_trades=?,consecutive_losses=?,qualification_status=?,qualification_reason=?,quote_mint=?,updated_at=datetime('now') WHERE address=?")
