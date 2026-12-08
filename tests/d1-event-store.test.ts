@@ -1,0 +1,32 @@
+import { describe, expect, it, vi } from "vitest";
+import { D1EventStore, type D1Binding } from "../src/storage/d1-event-store.js";
+import type { WalletActivityEvent } from "../src/ingestion/events.js";
+
+function event(): WalletActivityEvent {
+  return {
+    eventId:"sig:0",signature:"sig",slot:10,eventIndex:0,blockTime:1_700_000_000,
+    walletAddress:"wallet",classification:"swap_trade",tokenMint:"TOKEN",side:"buy",
+    tokenAmount:2,quoteMint:"USDC",quoteAmount:5,feeQuoteAmount:0,sourceTraderAddress:"wallet"
+  };
+}
+describe("D1EventStore",()=>{
+  it("reports inserted and duplicate events from D1 change counts",async()=>{
+    const run=vi.fn().mockResolvedValueOnce({meta:{changes:1}}).mockResolvedValueOnce({meta:{changes:0}});
+    const statement={bind:vi.fn().mockReturnThis(),run};
+    const db={prepare:vi.fn().mockReturnValue(statement)} as unknown as D1Binding;
+    const store=new D1EventStore(db);
+    expect(await store.saveEvent("helius",event())).toBe("inserted");
+    expect(await store.saveEvent("helius",event())).toBe("duplicate");
+    expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining("INSERT OR IGNORE"));
+  });
+  it("persists resumable backfill checkpoint data",async()=>{
+    const run=vi.fn().mockResolvedValue({meta:{changes:1}});
+    const statement={bind:vi.fn().mockReturnThis(),run};
+    const db={prepare:vi.fn().mockReturnValue(statement)} as unknown as D1Binding;
+    const store=new D1EventStore(db);
+    await store.saveCheckpoint("wallet","helius",100,200,{
+      paginationToken:"cursor",pagesCompleted:2,transactionsSeen:200,tradesAccepted:5,ignored:195,complete:false
+    });
+    expect(statement.bind).toHaveBeenCalledWith("wallet","helius",100,200,"cursor",0);
+  });
+});
