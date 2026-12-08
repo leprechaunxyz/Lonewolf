@@ -4,7 +4,7 @@ const base: ProfitSweepInput = {
   triggerId: "profit-peak-1", realizedNetProfitSinceLastSweep: 100,
   configuredProfitThreshold: 50, configuredTransferAmount: 40,
   availableWalletBalance: 100, operatingReserve: 50, estimatedNetworkFee: 1,
-  destinationAddress: "main-wallet", destinationAllowlisted: true,
+  destinationAddress: "So11111111111111111111111111111111111111112", destinationAllowlisted: true,
   operatingMode: "live", liveWithdrawalAuthorized: true,
   tradingPaused: false, alreadyProcessed: false
 };
@@ -12,7 +12,7 @@ describe("planProfitSweep", () => {
   it("plans only the configured amount and preserves the reserve", () => {
     expect(planProfitSweep(base)).toEqual({
       eligible: true, triggerId: "profit-peak-1", amount: 40,
-      destinationAddress: "main-wallet", reserveAfterTransfer: 59
+      destinationAddress: "So11111111111111111111111111111111111111112", reserveAfterTransfer: 59
     });
   });
   it("disables sweeps outside live mode or without explicit authorization", () => {
@@ -23,6 +23,9 @@ describe("planProfitSweep", () => {
     expect(planProfitSweep({ ...base, destinationAllowlisted: false })).toMatchObject({ eligible: false, reason: "destination_not_allowlisted" });
     expect(planProfitSweep({ ...base, tradingPaused: true })).toMatchObject({ eligible: false, reason: "global_pause_engaged" });
     expect(planProfitSweep({ ...base, alreadyProcessed: true })).toMatchObject({ eligible: false, reason: "trigger_already_processed" });
+  });
+  it("rejects malformed destination addresses even when marked allowlisted", () => {
+    expect(planProfitSweep({ ...base, destinationAddress: "main-wallet" })).toMatchObject({ eligible: false, reason: "destination_address_invalid" });
   });
   it("requires realized profit and adequate reserve", () => {
     expect(planProfitSweep({ ...base, realizedNetProfitSinceLastSweep: 49 })).toMatchObject({ eligible: false, reason: "profit_threshold_not_reached" });
