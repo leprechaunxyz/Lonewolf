@@ -42,6 +42,8 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    if(fillExists){await saveStatus(db,row.event_id,priorAttempt?.attempts??1,"filled","durable_fill_recovered");await markProcessed(db,row.event_id);result.filled++;continue;}
    const attempt=(priorAttempt?.attempts??0)+1;
    const event=decodeEvent(row);
+   if(event.blockTime<nowSeconds-5*24*60*60){await skip(db,row.event_id,attempt,"source_event_outside_five_day_copy_window");result.skipped++;continue;}
+   if(event.blockTime>nowSeconds+30){await skip(db,row.event_id,attempt,"source_event_timestamp_in_future");result.skipped++;continue;}
    if(event.quoteMint!==context.configuration.quoteMint){await skip(db,row.event_id,attempt,"quote_asset_not_configured");result.skipped++;continue;}
    const riskState=await db.prepare("SELECT history_complete,disqualified FROM trader_risk_state WHERE wallet_address=? AND quote_mint=?")
     .bind(row.wallet_address,event.quoteMint).first<RiskStateRow>();
