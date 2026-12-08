@@ -65,7 +65,7 @@ describe("refreshCandidateProfiles",()=>{
   const {db,writes}=makeDb(true,{history_complete:1,disqualified:0,disqualification_reasons:"[]"},0,0);
   const result=await refreshCandidateProfiles(db);
   expect(result.unscored).toBe(1);
-  const update=writes.find(w=>w.sql.includes("cross_quote_valuation_incomplete"));
+  const update=writes.find(w=>w.values.some(v=>String(v).includes("cross_quote_valuation_incomplete")));
   expect(update).toBeDefined();
  });
 });
