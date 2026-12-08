@@ -1,7 +1,7 @@
 import type {D1QueryBinding} from "../worker/helius-service.js";
 interface SettingRow {key:string;value:string;enabled:number}
 interface CountRow {count:number}
-export interface PaperReadinessEnvironment {heliusApiKeyConfigured:boolean;birdeyeApiKeyConfigured:boolean;engineActive:boolean}
+export interface PaperReadinessEnvironment {heliusApiKeyConfigured:boolean;jupiterApiKeyConfigured:boolean;birdeyeApiKeyConfigured:boolean;engineActive:boolean}
 export interface PaperReadinessReport {
  ready:boolean;
  blockers:string[];
@@ -18,7 +18,7 @@ export async function evaluatePaperReadiness(
   db.prepare("SELECT key,value,enabled FROM risk_configuration").all<SettingRow>(),
   db.prepare("SELECT COUNT(*) AS count FROM wallet_watchlist WHERE status='active'").first<CountRow>(),
   db.prepare("SELECT COUNT(*) AS count FROM trader_profiles WHERE status='following' AND qualification_status='qualified'").first<CountRow>(),
-  db.prepare("SELECT COUNT(*) AS count FROM trader_risk_state WHERE history_complete=1 AND disqualified=0").first<CountRow>(),
+  db.prepare("SELECT COUNT(*) AS count FROM trader_profiles p JOIN trader_risk_state r ON r.wallet_address=p.address AND r.quote_mint=p.quote_mint WHERE p.status='following' AND p.qualification_status='qualified' AND r.history_complete=1 AND r.disqualified=0").first<CountRow>(),
   db.prepare("SELECT quote_mint,initial_capital_quote FROM paper_runtime_baseline WHERE singleton_id=1").first<{quote_mint:string;initial_capital_quote:number}>(),
   db.prepare("SELECT COUNT(*) AS count FROM paper_fills").first<CountRow>()
  ]);
