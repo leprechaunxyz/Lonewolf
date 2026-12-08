@@ -25,6 +25,24 @@ describe("normalizeHeliusTransaction", () => {
     });
   });
 
+  it("unwraps the Parsed Events TransactionResult wrapper", () => {
+    const result = normalizeHeliusTransaction({
+      signature: "wrapped-signature", slot: 123, blockTime: 1_700_000_100,
+      transactionIndex: 4, parserStatus: "success",
+      parsed: {
+        summary: { type: "SWAP" },
+        tokenTransfers: [
+          { fromUserAccount: "wallet", mint: "USDC", tokenAmount: 7 },
+          { toUserAccount: "wallet", mint: "TOKEN", tokenAmount: 14 }
+        ]
+      }
+    }, options);
+    expect(result.event).toMatchObject({
+      signature: "wrapped-signature", slot: 123, eventIndex: 4,
+      classification: "swap_trade", side: "buy", tokenMint: "TOKEN", quoteMint: "USDC"
+    });
+  });
+
   it("normalizes native SOL quote amounts from lamports", () => {
     const result = normalizeHeliusTransaction({
       ...base,
