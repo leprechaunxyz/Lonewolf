@@ -57,12 +57,13 @@ const d1Path="/accounts/"+accountId+"/d1/database/"+databaseId+"/query";
 
 // This deployment path updates code only. Refuse to deploy if the live database is not in the safe observe/paused state.
 const preflight=await api(d1Path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
- sql:"SELECT key,value FROM risk_configuration WHERE key='mode' UNION ALL SELECT key,value FROM app_settings WHERE key='trading_paused'"
+ sql:"SELECT key,value FROM risk_configuration WHERE key='mode' UNION ALL SELECT key,value FROM app_settings WHERE key IN ('trading_paused','live_trading_enabled')"
 })});
 const rows=preflight.result?.[0]?.results||[];
 const mode=rows.find(row=>row.key==="mode")?.value||"observe";
 const paused=rows.find(row=>row.key==="trading_paused")?.value;
-if(mode!=="observe"||paused!=="1")throw new Error("Refusing deployment: production must be in observe mode with the global stop engaged.");
+const liveEnabled=rows.find(row=>row.key==="live_trading_enabled")?.value;
+if(mode!=="observe"||paused!=="1"||liveEnabled!=="0")throw new Error("Refusing deployment: production must be in observe mode, global stop engaged, and live_trading_enabled=0.");
 const schema=await api(d1Path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sql:"SELECT name FROM sqlite_master WHERE type='table'"})});
 assertRequiredSchema(schema);
 
@@ -90,7 +91,7 @@ assertObservability(observabilityAfter);
 process.stdout.write(JSON.stringify({
  ok:true,worker:workerName,mainModule,moduleCount:files.length,
  uploadedVersion:uploaded.result?.id||uploaded.result?.etag||null,
- mode,globalStopEngaged:true,
+ mode,globalStopEngaged:true,liveTradingEnabled:false,
  d1BindingPreserved:true,durableObjectBindingPreserved:true,
  observabilityPreserved:true,requiredSecretsVerified:true,requiredSchemaVerified:true,publicRoutingChanged:false,secretsChanged:false
 },null,2)+"\n");
