@@ -8,7 +8,7 @@ interface D1QueryStatement {
   all<T = Record<string, unknown>>(): Promise<{results?: T[]}>;
   run(): Promise<{meta?: {changes?: number}}> ;
 }
-interface D1QueryBinding extends D1Binding {
+export interface D1QueryBinding extends D1Binding {
   prepare(sql: string): D1QueryStatement;
 }
 interface WatchRow { wallet_address: string }
