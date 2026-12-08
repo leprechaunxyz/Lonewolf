@@ -45,6 +45,7 @@ export class PaperExecutor {
   private readonly positions = new Map<string, PaperPosition>();
   private readonly realized = new Map<string, number>();
   private readonly fills = new Map<string, PaperFill>();
+  private readonly requestFingerprints = new Map<string, string>();
 
   constructor(initialCash: Record<string, number>) {
     for (const [mint, amount] of Object.entries(initialCash)) {
@@ -55,7 +56,13 @@ export class PaperExecutor {
 
   execute(request: PaperOrderRequest): PaperFill {
     const prior = this.fills.get(request.idempotencyKey);
-    if (prior) return { ...prior };
+    const fingerprint = JSON.stringify(request);
+    if (prior) {
+      if (this.requestFingerprints.get(request.idempotencyKey) !== fingerprint) {
+        throw new Error("Idempotency key was reused with a different order request");
+      }
+      return { ...prior };
+    }
     validateRequest(request);
     if (request.now < request.quoteTimestamp || request.now - request.quoteTimestamp > request.maxQuoteAgeMs) {
       throw new Error("Price quote is stale or from the future");
@@ -103,6 +110,7 @@ export class PaperExecutor {
       feeQuote: request.feeQuote, realizedPnlQuote, filledAt: request.now, mode: "paper"
     };
     this.fills.set(request.idempotencyKey, fill);
+    this.requestFingerprints.set(request.idempotencyKey, fingerprint);
     return { ...fill };
   }
 
