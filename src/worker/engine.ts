@@ -161,6 +161,10 @@ export class LoneWolfEngine {
     return {
       active: await this.state.storage.get<boolean>("active") ?? false,
       lastRun: await this.state.storage.get("lastRun") ?? null,
+      lastBackfillError: await this.state.storage.get<string>("lastBackfillError") ?? null,
+      lastRebuildError: await this.state.storage.get<string>("lastRebuildError") ?? null,
+      lastCandidateRefreshError: await this.state.storage.get<string>("lastCandidateRefreshError") ?? null,
+      lastFollowingRebalanceError: await this.state.storage.get<string>("lastFollowingRebalanceError") ?? null,
       lastDiscoveryRun: await this.state.storage.get("lastDiscoveryRun") ?? null,
       lastDiscoveryError: await this.state.storage.get<string>("lastDiscoveryError") ?? null,
       lastRebuild: await this.state.storage.get("lastRebuild") ?? null,
