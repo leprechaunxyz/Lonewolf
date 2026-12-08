@@ -20,7 +20,7 @@ export async function evaluatePaperReadiness(
   db.prepare("SELECT COUNT(*) AS count FROM trader_risk_state WHERE history_complete=1 AND disqualified=0").first<CountRow>()
  ]);
  const rows=settingsResult.results??[],settings=new Map(rows.map(row=>[row.key,row]));
- const required=["base_quote_mint","paper_initial_capital_quote","paper_max_quote_age_ms","paper_simulated_slippage_bps","paper_fee_bps","paper_fixed_fee_quote","paper_max_price_impact_fraction"];
+ const required=["base_quote_mint","paper_initial_capital_quote","paper_max_quote_age_ms","paper_simulated_slippage_bps","paper_fee_bps","paper_fixed_fee_quote","paper_max_price_impact_fraction","max_daily_loss_quote","max_portfolio_drawdown_fraction","max_total_open_exposure_quote","max_token_exposure_quote","max_trader_exposure_quote","max_position_exposure_quote","minimum_operating_reserve_quote"];
  const missingSettings=required.filter(key=>!settings.has(key)||settings.get(key)?.enabled!==1);
  const mode=settings.get("mode")?.value??"observe";
  const counts={activeWallets:wallets?.count??0,qualifiedFollowedTraders:followed?.count??0,completeRiskStates:riskStates?.count??0};
