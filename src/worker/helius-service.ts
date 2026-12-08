@@ -135,7 +135,7 @@ async function fetchWithRetry(apiKey: string, body: Record<string, unknown>): Pr
   let lastError = "Helius request failed";
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const response = await fetch("https://mainnet.helius-rpc.com/v1/parsed-events/scan?api-key=" + encodeURIComponent(apiKey), {
+      const response = await fetch("https://mainnet.helius-rpc.com/v1/parsed-events/transaction-history?api-key=" + encodeURIComponent(apiKey), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body)
