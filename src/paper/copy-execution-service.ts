@@ -3,7 +3,7 @@ import {evaluatePaperBuyRisk,type PaperPortfolioRiskLimits,type PaperPortfolioRi
 import {executePersistentPaperOrder,type PaperRuntime} from "./paper-runtime.js";
 import type {PaperFill} from "./paper-executor.js";
 import type {PaperMarketQuote,JupiterPaperQuoteProvider} from "./jupiter-quote-provider.js";
-import {evaluatePaperBuyRisk,type PaperPortfolioRiskLimits,type PaperPortfolioRiskSnapshot} from "../risk/paper-risk-gate.js";
+
 export interface PaperCopyExecutionConfig {
  maxQuoteAgeMs:number;
  simulatedSlippageBps:number;
