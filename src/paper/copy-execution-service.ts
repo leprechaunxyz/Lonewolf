@@ -42,8 +42,9 @@ export async function executePaperCopyPlan(
  if(side==="buy"){
   const risk=evaluatePaperBuyRisk(input.riskSnapshot,input.riskLimits,input.globalStopEngaged);
   if(!risk.allowed)return {status:"skipped",reason:risk.reasons.join(",")};
-  const cashCapacity=Math.max(0,(input.riskSnapshot.cashQuote-input.riskLimits.minimumOperatingReserveQuote-config.fixedFeeQuote)/(1+config.feeBps/10_000));
-  amount=Math.min(amount,risk.maximumAdditionalNotionalQuote,cashCapacity);
+  const slippageFactor=1+config.simulatedSlippageBps/10_000;
+  const cashCapacity=Math.max(0,(input.riskSnapshot.cashQuote-input.riskLimits.minimumOperatingReserveQuote-config.fixedFeeQuote)/(slippageFactor*(1+config.feeBps/10_000)));
+  amount=Math.min(amount,risk.maximumAdditionalNotionalQuote/slippageFactor,cashCapacity);
   if(amount<=0)return {status:"skipped",reason:"no_remaining_portfolio_risk_capacity"};
  }
  if(!Number.isFinite(amount)||amount<=0)throw new RangeError("Paper copy plan amount must be positive and finite");
@@ -54,7 +55,9 @@ export async function executePaperCopyPlan(
  }
  const tokenQuantity=side==="buy"?amount/quote.referencePriceQuotePerToken:amount;
  const notionalQuote=side==="buy"?amount:tokenQuantity*quote.referencePriceQuotePerToken;
- const feeQuote=notionalQuote*config.feeBps/10_000+config.fixedFeeQuote;
+ const slippageFraction=config.simulatedSlippageBps/10_000;
+ const estimatedExecutionNotional=notionalQuote*(side==="buy"?1+slippageFraction:1-slippageFraction);
+ const feeQuote=estimatedExecutionNotional*config.feeBps/10_000+config.fixedFeeQuote;
  const fill=await executePersistentPaperOrder(runtime,input.traderAddress,{
   idempotencyKey:input.idempotencyKey,side,tokenMint:input.tokenMint,quoteMint:input.quoteMint,
   tokenQuantity,referencePriceQuote:quote.referencePriceQuotePerToken,
