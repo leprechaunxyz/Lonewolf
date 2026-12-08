@@ -41,6 +41,11 @@ describe("rolling trader performance", () => {
     expect(result.reasons).toContain("three_consecutive_losses");
   });
 
+  it("rejects per-trade PnL that does not reconcile with gross PnL and fees",()=>{
+    const invalid={...trade("bad",10),netPnlQuote:9.5};
+    expect(()=>analyzeRollingPerformance([invalid],"trader-A",now)).toThrow(/Trade net PnL does not reconcile with gross PnL and fees/);
+  });
+
   it("rejects duplicate trade IDs", () => {
     expect(() => analyzeRollingPerformance([trade("same", 1), trade("same", 2)], "trader-A", now)).toThrow(/unique/);
   });
