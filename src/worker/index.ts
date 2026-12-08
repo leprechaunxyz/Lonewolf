@@ -302,7 +302,10 @@ export default {
         await env.DB.prepare("INSERT INTO wallet_watchlist(wallet_address,label,source,status) VALUES(?,?,'operator','active') ON CONFLICT(wallet_address) DO UPDATE SET label=excluded.label,status='active',updated_at=datetime('now')")
           .bind(address, label || null).run();
         await audit(env.DB, "operator", "WALLET_ADDED_TO_DISCOVERY", { address, label });
-        return json({ ok: true, message: "Wallet added to discovery queue." });
+        let engineWake:unknown=null;
+        try{const id=env.ENGINE.idFromName("primary");const response=await env.ENGINE.get(id).fetch(new Request("https://engine/wake",{method:"POST"}));engineWake=await response.json();}
+        catch(error){engineWake={ok:false,error:error instanceof Error?error.message:"Engine wake request failed"};}
+        return json({ ok: true, message: "Wallet added to discovery queue.",engineWake });
       }
       if (request.method === "PATCH" && url.pathname === "/api/watchlist") {
         const body=await request.json() as {walletAddress?:unknown;status?:unknown};
