@@ -63,7 +63,7 @@ export default {
       });
     }
     if (request.method === "GET" && url.pathname === "/api/health") {
-      return json({ ok: true, service: "lonewolf-api", mode: "observe", liveExecutionAvailable: false, paperExecutionAvailable: false, setup: { adminTokenConfigured: Boolean(env.ADMIN_TOKEN), heliusKeyConfigured: Boolean(env.HELIUS_API_KEY), birdeyeKeyConfigured: Boolean(env.BIRDEYE_API_KEY), d1Bound: Boolean(env.DB), durableEngineBound: Boolean(env.ENGINE) } });
+      return json({ ok: true, service: "lonewolf-api", mode: "observe", liveExecutionAvailable: false, paperExecutionAvailable: false, setup: { adminTokenConfigured: Boolean(env.ADMIN_TOKEN), heliusKeyConfigured: Boolean(env.HELIUS_API_KEY), jupiterKeyConfigured: Boolean(env.JUPITER_API_KEY), birdeyeKeyConfigured: Boolean(env.BIRDEYE_API_KEY), d1Bound: Boolean(env.DB), durableEngineBound: Boolean(env.ENGINE) } });
     }
     if (!url.pathname.startsWith("/api/")) return json({ error: "Not found" }, 404);
     const auth = await authorize(request, env);
@@ -223,7 +223,7 @@ export default {
           const status=await response.json() as {active?:boolean};
           engineActive=response.ok&&status.active===true;
         }catch{engineActive=false;}
-        const report=await evaluatePaperReadiness(env.DB,{heliusApiKeyConfigured:!!env.HELIUS_API_KEY,birdeyeApiKeyConfigured:!!env.BIRDEYE_API_KEY,engineActive});
+        const report=await evaluatePaperReadiness(env.DB,{heliusApiKeyConfigured:!!env.HELIUS_API_KEY,jupiterApiKeyConfigured:!!env.JUPITER_API_KEY,birdeyeApiKeyConfigured:!!env.BIRDEYE_API_KEY,engineActive});
         return json(report);
       }
       if (request.method === "GET" && url.pathname === "/api/discovery/wallets") {
