@@ -1,0 +1,38 @@
+# Wallet discovery
+
+## Provider and initial program coverage
+
+The operator-triggered discovery service uses Helius Parsed Events Scan against three seeded Solana swap programs:
+
+- Jupiter Aggregator: `route`, `shared_accounts_route`, `route_v2`, `shared_accounts_route_v2`
+- DFlow: any parsed instruction on the configured DFlow program
+- Pump.fun: `buy`, `buy_exact_sol_in`, `buy_v2`, `buy_exact_quote_in_v2`, `sell`, `sell_v2`
+
+The registry is an initial coverage set, not a claim that every Solana venue is supported. Program IDs and instruction names must be reviewed when protocols upgrade.
+
+## Candidate extraction
+
+A matched transaction is considered swap evidence only when Helius identifies a swap summary or the configured instruction name matches. Wallet candidates are extracted from the transaction fee payer and decoded signer accounts with user-oriented roles (`user_transfer_authority`, `user`, `trader`, `wallet`, `owner`, `authority`). Pool token accounts and arbitrary transfer counterparties are not promoted as wallets.
+
+Each evidence record is keyed by wallet, program, and transaction signature. Token mints and timestamps are retained. Replayed pages are safe because evidence inserts are idempotent.
+
+## Incremental and bounded operation
+
+- First scan covers the last five days.
+- Completed scans advance from the previous window end; incomplete scans resume using the stored pagination token.
+- Each manual run defaults to one page and a 2,000-transaction scan budget per program. Both are bounded and can be increased within the API's supported limits.
+- Helius scan summary metrics (scanned, matched, credits charged) and per-program cursors are persisted.
+- The endpoint does not automatically add discovered wallets to the active watchlist or start trading. It stores evidence for later qualification and operator review.
+
+Helius documents Parsed Events Scan pricing as 10 credits per request plus 1 credit per 1,000 history transactions scanned. At the default 2,000-transaction budget, the theoretical maximum is approximately 12 credits per program per run (up to 36 across the three seeded programs), subject to the provider's billing rules and actual scanned pages.
+
+## Worker API
+
+- `POST /api/discovery/scan` — authenticated, read-only program scans. Requires `HELIUS_API_KEY`.
+- `GET /api/discovery/wallets` — aggregated wallet evidence ranked by observed swap count.
+
+No discovered address becomes a followed trader by this operation. The separate watchlist backfill and five-day performance qualification pipeline remains responsible for reconstructing and evaluating candidates.
+
+## Precision and coverage limits
+
+A wallet's fee payer may be a relayer or bot rather than the human/operator behind a trade. Decoded signer roles are included when present, but protocol-specific account-role coverage varies. Discovery is therefore a candidate source, not proof of trader identity or skill. Candidates must pass history-integrity checks, five-day performance qualification, trader-risk disqualification, and portfolio risk controls before any follow decision.
