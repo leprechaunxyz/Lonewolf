@@ -51,7 +51,8 @@ describe("paper risk snapshot service",()=>{
 
  it("marks equity at net liquidation value after configured slippage and fees",async()=>{
   const rt=makeRuntime([fillRecord]);
-  const result=await buildPaperRiskSnapshot(rt,database(null),provider(3),{
+  const today=new Date(1010).toISOString().slice(0,10);
+  const result=await buildPaperRiskSnapshot(rt,database({daily_date:today,daily_start_equity_quote:100,peak_equity_quote:102}),provider(3),{
    traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000,
    simulatedSlippageBps:100,feeBps:100,fixedFeeQuote:0.1,maxPriceImpactFraction:0.05
   },1010);
