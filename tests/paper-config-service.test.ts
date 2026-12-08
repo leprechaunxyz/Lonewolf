@@ -9,6 +9,7 @@ const rows=[
  {key:"paper_fee_bps",value:"20",enabled:1},
  {key:"paper_fixed_fee_quote",value:"0.001",enabled:1},
  {key:"paper_max_price_impact_fraction",value:"0.02",enabled:1},
+ {key:"paper_source_equity_max_checkpoint_age_seconds",value:"300",enabled:1},
  {key:"max_daily_loss_quote",value:"50",enabled:1},
  {key:"max_portfolio_drawdown_fraction",value:"0.2",enabled:1},
  {key:"max_total_open_exposure_quote",value:"500",enabled:1},
@@ -27,7 +28,8 @@ describe("paper runtime configuration",()=>{
   expect(config).toEqual({
    quoteMint:rows[0]!.value,initialCash:{[rows[0]!.value]:1000},
    execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:75,feeBps:20,fixedFeeQuote:0.001,maxPriceImpactFraction:0.02},
-   riskLimits:{maxDailyLossQuote:50,maxPortfolioDrawdownFraction:0.2,maxTotalOpenExposureQuote:500,maxTokenExposureQuote:100,maxTraderExposureQuote:200,maxPositionExposureQuote:50,minimumOperatingReserveQuote:100}
+   riskLimits:{maxDailyLossQuote:50,maxPortfolioDrawdownFraction:0.2,maxTotalOpenExposureQuote:500,maxTokenExposureQuote:100,maxTraderExposureQuote:200,maxPositionExposureQuote:50,minimumOperatingReserveQuote:100},
+   sourceEquityMaxCheckpointAgeSeconds:300
   });
  });
  it("refuses to start when any required setting is missing or disabled",async()=>{
