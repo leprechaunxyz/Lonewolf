@@ -1,0 +1,55 @@
+import {describe,expect,it,vi} from "vitest";
+import {rebuildWalletPositions} from "../src/worker/rebuild-service.js";
+import type {WalletActivityEvent} from "../src/ingestion/events.js";
+import type {D1QueryBinding} from "../src/worker/helius-service.js";
+
+function event(id:string,mint:string,side:"buy"|"sell",slot:number,qty:number,quote:number,extra:Partial<WalletActivityEvent>={}):WalletActivityEvent{
+ return {eventId:id,signature:id,slot,eventIndex:0,blockTime:1_700_000_000,walletAddress:"wallet",
+  classification:"swap_trade",tokenMint:mint,side,tokenAmount:qty,quoteMint:"USDC",quoteAmount:quote,
+  feeQuoteAmount:1,sourceTraderAddress:"wallet",...extra};
+}
+function dbFor(events:WalletActivityEvent[]){
+ const calls:Array<{sql:string;values:unknown[]}>=[];
+ const db={prepare:(sql:string)=>{
+  let values:unknown[]=[];
+  const stmt={
+   bind(...args:unknown[]){values=args;return stmt;},
+   async all(){return sql.includes("SELECT payload_json")?{results:events.map(e=>({payload_json:JSON.stringify(e)}))}:{results:[]};},
+   async first(){return null;},
+   async run(){calls.push({sql,values});return {meta:{changes:1}};}
+  };
+  return stmt;
+ }} as unknown as D1QueryBinding;
+ return {db,calls};
+}
+describe("rebuildWalletPositions",()=>{
+ it("rebuilds open positions and writes realized sell PnL",async()=>{
+  const events=[
+   event("a-buy","TOKEN-A","buy",1,10,100),
+   event("a-sell","TOKEN-A","sell",2,10,150),
+   event("d-buy","TOKEN-D","buy",3,2,20)
+  ];
+  const {db,calls}=dbFor(events);
+  const result=await rebuildWalletPositions(db);
+  expect(result.walletsProcessed).toBe(1);
+  expect(result.positionsWritten).toBe(1);
+  expect(result.tradeEventsWritten).toBe(3);
+  expect(calls.some(c=>c.sql.includes("INSERT INTO positions"))).toBe(true);
+  const sell=calls.find(c=>c.sql.includes("INSERT INTO trade_ledger")&&c.values[0]==="a-sell");
+  expect(sell?.values[7]).toBe(48);
+ });
+
+ it("excludes tokens touched by transfers or oversells from trusted positions",async()=>{
+  const events=[
+   event("b-transfer","TOKEN-B","buy",1,5,10,{classification:"transfer",side:undefined,tokenAmount:undefined,quoteAmount:undefined,feeQuoteAmount:undefined,tokenMint:undefined,affectedMints:["TOKEN-B"]}),
+   event("b-buy","TOKEN-B","buy",2,5,10),
+   event("c-buy","TOKEN-C","buy",3,2,10),
+   event("c-over","TOKEN-C","sell",4,3,20)
+  ];
+  const {db,calls}=dbFor(events);
+  const result=await rebuildWalletPositions(db);
+  expect(result.positionsWritten).toBe(0);
+  expect(result.incompleteTokens).toBe(2);
+  expect(calls.filter(c=>c.sql.includes("INSERT INTO position_integrity"))).toHaveLength(2);
+ });
+});
