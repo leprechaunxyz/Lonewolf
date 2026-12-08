@@ -304,6 +304,26 @@ export default {
         await audit(env.DB, "operator", "WALLET_ADDED_TO_DISCOVERY", { address, label });
         return json({ ok: true, message: "Wallet added to discovery queue." });
       }
+      if (request.method === "PATCH" && url.pathname === "/api/watchlist") {
+        const body=await request.json() as {walletAddress?:unknown;status?:unknown};
+        const walletAddress=typeof body.walletAddress==="string"?body.walletAddress.trim():"";
+        const status=body.status;
+        if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(walletAddress))return json({error:"A valid Solana walletAddress is required"},400);
+        if(status!=="active"&&status!=="paused"&&status!=="rejected")return json({error:"status must be active, paused, or rejected"},400);
+        const existing=await env.DB.prepare("SELECT wallet_address FROM wallet_watchlist WHERE wallet_address=?").bind(walletAddress).first();
+        if(!existing)return json({error:"Wallet is not in the watchlist"},404);
+        await env.DB.prepare("UPDATE wallet_watchlist SET status=?,updated_at=datetime('now') WHERE wallet_address=?").bind(status,walletAddress).run();
+        await audit(env.DB,"operator","WALLET_WATCHLIST_STATUS_UPDATED",{walletAddress,status});
+        let engineWake:unknown=null;
+        try{
+          const id=env.ENGINE.idFromName("primary");
+          const response=await env.ENGINE.get(id).fetch(new Request("https://engine/wake",{method:"POST"}));
+          engineWake=await response.json();
+        }catch(error){
+          engineWake={ok:false,error:error instanceof Error?error.message:"Engine wake request failed"};
+        }
+        return json({ok:true,walletAddress,status,engineWake});
+      }
       if (request.method === "GET" && url.pathname === "/api/traders") {
         const result = await env.DB.prepare("SELECT address,status,score,rolling_net_pnl,win_rate,completed_trades,consecutive_losses,disqualification_reason,qualification_status,qualification_reason,quote_mint,updated_at FROM trader_profiles ORDER BY CASE status WHEN 'following' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END, score DESC LIMIT 200").all();
         return json({ items: result.results ?? [] });
