@@ -16,4 +16,10 @@ describe("risk setting validation",()=>{
   expect(()=>validateRiskSetting("base_quote_mint","USDC")).toThrow(/mint/);
  });
  it("rejects unknown setting keys",()=>expect(()=>validateRiskSetting("unsafe","true")).toThrow(/not allowed/));
+ it("validates scoring weights and token-safety booleans",()=>{
+  expect(validateRiskSetting("scoring_weight_return","0.2").value).toBe("0.2");
+  expect(validateRiskSetting("require_verified_tokens","true").value).toBe("true");
+  expect(()=>validateRiskSetting("require_freeze_authority_disabled","yes")).toThrow(/true or false/);
+  expect(()=>validateRiskSetting("minimum_token_organic_score","101")).toThrow(/range/);
+ });
 });
