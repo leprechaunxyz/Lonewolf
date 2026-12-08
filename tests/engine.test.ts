@@ -68,6 +68,25 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(alarms[0]).toBeGreaterThan(Date.now()+14*60_000);
  });
 
+ it("continues qualification refresh after a watchlist backfill exception",async()=>{
+  mocks.backfill.mockRejectedValue(new Error("Helius timeout"));
+  const {engine,values}=harness("observe");
+  await engine.alarm();
+  expect(values.get("lastBackfillError")).toContain("Helius timeout");
+  expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),[],expect.anything());
+  expect(mocks.candidates).toHaveBeenCalledWith(expect.anything());
+  expect(mocks.following).toHaveBeenCalledOnce();
+ });
+ it("blocks paper signal processing when a core pipeline stage fails",async()=>{
+  mocks.backfill.mockRejectedValue(new Error("Helius timeout"));
+  const {engine,values}=harness("paper");
+  await engine.alarm();
+  expect(mocks.candidates).toHaveBeenCalledOnce();
+  expect(mocks.following).toHaveBeenCalledOnce();
+  expect(mocks.createContext).not.toHaveBeenCalled();
+  expect(mocks.processSignals).not.toHaveBeenCalled();
+  expect(values.get("lastPaperSignalError")).toContain("Core ingestion");
+ });
  it("refreshes every watched trader even when no backfill completed",async()=>{
   mocks.backfill.mockResolvedValue({completedWallets:[],walletsScanned:1,errors:[{walletAddress:"wallet",error:"provider timeout"}]});
   const {engine}=harness("observe");
