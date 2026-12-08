@@ -9,7 +9,7 @@ export type RiskSettingKey =
   | "scoring_weight_drawdown" | "scoring_weight_sample_reliability"
   | "target_return_fraction" | "target_profit_factor" | "target_maximum_drawdown_fraction"
   | "minimum_trade_sample" | "require_verified_tokens" | "minimum_token_organic_score"
-  | "minimum_token_liquidity_usd" | "paper_max_quote_age_ms" | "paper_simulated_slippage_bps" | "paper_fee_bps" | "paper_fixed_fee_quote" | "paper_max_price_impact_fraction" | "paper_source_equity_max_checkpoint_age_seconds" | "require_mint_authority_disabled"
+  | "minimum_token_liquidity_usd" | "paper_max_quote_age_ms" | "paper_max_signal_age_seconds" | "paper_simulated_slippage_bps" | "paper_fee_bps" | "paper_fixed_fee_quote" | "paper_max_price_impact_fraction" | "paper_source_equity_max_checkpoint_age_seconds" | "require_mint_authority_disabled"
   | "require_freeze_authority_disabled" | "maximum_top_holders_percentage"
   | "reject_provider_suspicious_flag" | "reject_transfer_fee_enabled" | "reject_mutable_metadata";
 
@@ -51,6 +51,7 @@ const numericRules: Record<NumericRiskSettingKey, {min:number;max?:number;intege
   minimum_token_organic_score:{min:0,max:100},
   minimum_token_liquidity_usd:{min:0},
   paper_max_quote_age_ms:{min:1,max:60000,integer:true},
+  paper_max_signal_age_seconds:{min:60,max:432000,integer:true},
   paper_simulated_slippage_bps:{min:0,max:10000,integer:true},
   paper_fee_bps:{min:0,max:10000},
   paper_fixed_fee_quote:{min:0},
@@ -112,6 +113,7 @@ export const RISK_SETTING_DESCRIPTIONS:Record<RiskSettingKey,string>={
   minimum_token_organic_score:"Minimum provider Organic Score for a token.",
   minimum_token_liquidity_usd:"Minimum token liquidity in USD.",
   paper_max_quote_age_ms:"Maximum age of a Jupiter quote accepted for paper execution, in milliseconds.",
+  paper_max_signal_age_seconds:"Maximum delay after a source swap at which a paper copy signal may still be executed, in seconds. Older signals are permanently skipped.",
   paper_simulated_slippage_bps:"Adverse slippage applied to paper fills, in basis points.",
   paper_fee_bps:"Simulated paper trading fee in basis points of notional.",
   paper_fixed_fee_quote:"Fixed simulated paper fee per fill, in the configured base quote.",
