@@ -11,6 +11,7 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 - Proportional copy entry sizing and proportional partial/full exit planning.
 - Current wallet equity valuation via paginated Helius DAS inventory and Jupiter spot prices, with fail-closed handling for unsupported assets, missing prices, and incomplete pagination; authenticated `POST /api/portfolio/equity` endpoint.
 - Birdeye historical USD price and hourly wallet-net-worth adapters for research; hourly wallet equity is approximate and is not used for copy-order sizing.
+- Bounded Helius program-based wallet discovery across Jupiter, DFlow, and Pump.fun, with resumable scan cursors, idempotent evidence storage, and operator review before watchlist promotion.
 - Trader disqualification after three consecutive losing trades or 50% giveback from the profit high-water mark.
 - Portfolio risk evaluation and emergency-stop logic.
 - Canonical wallet activity event contract and conservative Helius transaction normalizer.
