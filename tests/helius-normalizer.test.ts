@@ -28,7 +28,7 @@ describe("normalizeHeliusTransaction", () => {
   it("unwraps the Parsed Events TransactionResult wrapper", () => {
     const result = normalizeHeliusTransaction({
       signature: "wrapped-signature", slot: 123, blockTime: 1_700_000_100,
-      transactionIndex: 4, parserStatus: "success",
+      transactionIndex: 4, parserStatus: "OK",
       parsed: {
         summary: { type: "SWAP" },
         tokenTransfers: [
