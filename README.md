@@ -12,7 +12,7 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 - Trader disqualification after three consecutive losing trades or 50% giveback from the profit high-water mark.
 - Portfolio risk evaluation and emergency-stop logic.
 - Canonical wallet activity event contract and conservative Helius transaction normalizer.
-- Helius historical backfill client with pagination and resumable checkpoints; optional Jupiter Price API v3 fee conversion for stablecoin-quoted swaps.
+- Helius historical backfill client with pagination and resumable checkpoints; stablecoin-quoted swaps remain unknown until historical network-fee conversion is available.
 - Average-cost position ledger with fee-aware realized PnL, duplicate-event handling, and oversell/order validation; token histories affected by transfers, liquidity, or ambiguous events are flagged incomplete.
 - Deterministic paper execution simulator with stale-quote checks, slippage, fee accounting, and idempotency.
 - Profit-sweep eligibility planner with realized-profit, reserve, allowlist, authorization, and duplicate-trigger guards.
