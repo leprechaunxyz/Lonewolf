@@ -5,6 +5,7 @@ interface D1QueryStatement {
   bind(...values: unknown[]): D1QueryStatement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
   all<T = Record<string, unknown>>(): Promise<{results?: T[]}>;
+  run(): Promise<{meta?: {changes?: number}}> ;
 }
 interface D1QueryBinding extends D1Binding {
   prepare(sql: string): D1QueryStatement;
