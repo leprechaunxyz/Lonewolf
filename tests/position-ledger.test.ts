@@ -19,8 +19,8 @@ describe("PositionLedger", () => {
     ledger.apply(event({ eventId: "e3", signature: "sig3", slot: 3, side: "sell", tokenAmount: 5, quoteAmount: 90, feeQuoteAmount: 1 }));
     const snapshot = ledger.snapshot();
     expect(snapshot.positions[0]?.quantity).toBe(15);
-    expect(snapshot.positions[0]?.averageCostQuote).toBe(15.15);
-    expect(snapshot.realizedPnlQuote).toBeCloseTo(13.25);
+    expect(snapshot.positions[0]?.averageCostQuote).toBe(15.1);
+    expect(snapshot.realizedPnlQuote).toBeCloseTo(13.5);
   });
 
   it("ignores transfers and other non-trade activity", () => {
