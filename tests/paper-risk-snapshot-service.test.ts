@@ -48,4 +48,15 @@ describe("paper risk snapshot service",()=>{
   const rt=makeRuntime([mismatched]);
   await expect(buildPaperRiskSnapshot(rt,database(null),provider(),{traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000,simulatedSlippageBps:0,feeBps:0,fixedFeeQuote:0,maxPriceImpactFraction:0.05},1010)).rejects.toThrow("trader-attributed inventory or cost basis");
  });
+
+ it("marks equity at net liquidation value after configured slippage and fees",async()=>{
+  const rt=makeRuntime([fillRecord]);
+  const result=await buildPaperRiskSnapshot(rt,database(null),provider(3),{
+   traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000,
+   simulatedSlippageBps:100,feeBps:100,fixedFeeQuote:0.1,maxPriceImpactFraction:0.05
+  },1010);
+  expect(result.snapshot.totalOpenExposureQuote).toBe(6);
+  expect(result.snapshot.equityQuote).toBeCloseTo(101.6806);
+  expect(result.snapshot.dailyNetPnlQuote).toBeCloseTo(1.6806);
+ });
 });
