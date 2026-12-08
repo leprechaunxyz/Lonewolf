@@ -1,9 +1,10 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 const mocks=vi.hoisted(()=>({
- backfill:vi.fn(),rebuild:vi.fn(),candidates:vi.fn(),following:vi.fn(),
+ backfill:vi.fn(),discovery:vi.fn(),rebuild:vi.fn(),candidates:vi.fn(),following:vi.fn(),
  createContext:vi.fn(),sourceEquity:vi.fn(),processSignals:vi.fn(),markPortfolio:vi.fn()
 }));
 vi.mock("../src/worker/helius-service.js",()=>({runWatchlistBackfill:mocks.backfill}));
+vi.mock("../src/worker/discovery-service.js",()=>({runProgramWalletDiscovery:mocks.discovery}));
 vi.mock("../src/worker/rebuild-service.js",()=>({rebuildWalletPositions:mocks.rebuild}));
 vi.mock("../src/worker/candidate-service.js",()=>({refreshCandidateProfiles:mocks.candidates}));
 vi.mock("../src/worker/following-service.js",()=>({rebalanceFollowingTraders:mocks.following}));
@@ -34,6 +35,7 @@ function harness(mode:"observe"|"paper"="observe",options:{active?:boolean;heliu
 beforeEach(()=>{
  vi.clearAllMocks();
  mocks.backfill.mockResolvedValue({completedWallets:["wallet"],walletsScanned:1});
+ mocks.discovery.mockResolvedValue({complete:true,newEvidence:3,programsScanned:3});
  mocks.rebuild.mockResolvedValue({positionsWritten:1});
  mocks.candidates.mockResolvedValue({refreshed:1});
  mocks.following.mockResolvedValue({selected:["wallet"]});
@@ -47,17 +49,21 @@ describe("LONE WOLF Durable Object engine",()=>{
   const {engine,storage}=harness("paper",{active:false});
   await engine.alarm();
   expect(mocks.backfill).not.toHaveBeenCalled();
+  expect(mocks.discovery).not.toHaveBeenCalled();
   expect(storage.setAlarm).not.toHaveBeenCalled();
  });
  it("runs observe ingestion and never initializes paper execution in observe mode",async()=>{
   const {engine,storage,values,alarms}=harness("observe");
   await engine.alarm();
+  expect(mocks.discovery).toHaveBeenCalledWith(expect.anything(),"helius",expect.any(Number),1,2000);
   expect(mocks.backfill).toHaveBeenCalledOnce();
   expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),["wallet"],expect.objectContaining({historicalPriceProvider:expect.anything()}));
   expect(mocks.candidates).toHaveBeenCalledWith(expect.anything(),["wallet"]);
   expect(mocks.following).toHaveBeenCalledOnce();
   expect(mocks.createContext).not.toHaveBeenCalled();
   expect(values.get("lastError")).toBeUndefined();
+  expect(values.get("lastDiscoveryRun")).toMatchObject({newEvidence:3});
+  expect(values.get("lastDiscoveryComplete")).toBe(true);
   expect(alarms).toHaveLength(1);
   expect(alarms[0]).toBeGreaterThan(Date.now()+14*60_000);
  });
