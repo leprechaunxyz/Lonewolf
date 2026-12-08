@@ -1,5 +1,6 @@
 import { BirdeyeWalletNetWorthClient } from "../providers/birdeye/wallet-net-worth-client.js";
 import { BirdeyeHistoricalPriceClient } from "../providers/birdeye/historical-price-client.js";
+import { convertHistoricalNetWorthToQuote } from "../portfolio/historical-equity.js";
 import type { D1QueryBinding } from "./helius-service.js";
 
 export interface HistoricalPortfolioEquityResult {
@@ -15,8 +16,7 @@ export async function snapshotHistoricalPortfolioEquity(
 ):Promise<HistoricalPortfolioEquityResult>{
  const netWorth=await new BirdeyeWalletNetWorthClient({apiKey:birdeyeApiKey}).getHourlyNetWorthUsd(walletAddress,unixTime,now);
  const quotePrice=await new BirdeyeHistoricalPriceClient({apiKey:birdeyeApiKey}).getHistoricalPriceUsd(quoteMint,netWorth.checkpointAt);
- const equityQuote=netWorth.totalValueUsd/quotePrice.priceUsd;
- if(!Number.isFinite(equityQuote)||equityQuote<=0)throw new Error("Historical quote-denominated wallet equity is invalid");
+ const equityQuote=convertHistoricalNetWorthToQuote(netWorth.totalValueUsd,quotePrice.priceUsd);
  const result:HistoricalPortfolioEquityResult={walletAddress,quoteMint,requestedAt:unixTime,checkpointAt:netWorth.checkpointAt,totalValueUsd:netWorth.totalValueUsd,quotePriceUsd:quotePrice.priceUsd,equityQuote,assetCount:netWorth.assetCount,resolution:"1h",provider:"birdeye"};
  await db.prepare("INSERT OR IGNORE INTO historical_portfolio_equity(wallet_address,quote_mint,requested_at,checkpoint_at,total_value_usd,quote_price_usd,equity_quote,asset_count,resolution,provider) VALUES(?,?,?,?,?,?,?,?,?,?)")
   .bind(result.walletAddress,result.quoteMint,result.requestedAt,result.checkpointAt,result.totalValueUsd,result.quotePriceUsd,result.equityQuote,result.assetCount,result.resolution,result.provider).run();
