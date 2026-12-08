@@ -5,6 +5,7 @@ const rows=[
  {key:"base_quote_mint",value:"So11111111111111111111111111111111111111112",enabled:1},
  {key:"paper_initial_capital_quote",value:"1000",enabled:1},
  {key:"paper_max_quote_age_ms",value:"5000",enabled:1},
+ {key:"paper_max_signal_age_seconds",value:"900",enabled:1},
  {key:"paper_simulated_slippage_bps",value:"75",enabled:1},
  {key:"paper_fee_bps",value:"20",enabled:1},
  {key:"paper_fixed_fee_quote",value:"0.001",enabled:1},
@@ -38,7 +39,7 @@ describe("paper runtime configuration",()=>{
    quoteMint:rows[0]!.value,initialCash:{[rows[0]!.value]:1000},
    execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:75,feeBps:20,fixedFeeQuote:0.001,maxPriceImpactFraction:0.02},
    riskLimits:{maxDailyLossQuote:50,maxPortfolioDrawdownFraction:0.2,maxTotalOpenExposureQuote:500,maxTokenExposureQuote:100,maxTraderExposureQuote:200,maxPositionExposureQuote:50,minimumOperatingReserveQuote:100},
-   sourceEquityMaxCheckpointAgeSeconds:300,
+   sourceEquityMaxCheckpointAgeSeconds:300,maxSignalAgeSeconds:900,
    tokenSafetyPolicy:{jupiter:{requireVerified:true,minimumOrganicScore:60,minimumLiquidityUsd:50000,requireMintAuthorityDisabled:true,requireFreezeAuthorityDisabled:true,maximumTopHoldersPercentage:25,rejectSuspiciousFlag:true},birdeye:{requireMintAuthorityDisabled:true,requireFreezeAuthorityDisabled:true,maximumTopHoldersPercentage:25,rejectTransferFeeEnabled:true,rejectMutableMetadata:true}}
   });
  });
