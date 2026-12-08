@@ -153,7 +153,13 @@ export class LoneWolfEngine {
             }
             const paper=await processPaperCopySignals({db:this.env.DB,context,sourceEquity,nowMs,maxEvents:20});
             await this.state.storage.put("lastPaperSignalRun",paper);
-            await this.state.storage.delete("lastPaperSignalError");
+            const pendingRetries=await this.env.DB.prepare("SELECT COUNT(*) AS count FROM paper_signal_attempts a JOIN ingestion_events e ON e.event_id=a.event_id WHERE a.status='retry' AND e.processed=0").first<{count:number}>();
+            if((pendingRetries?.count??0)>0){
+              const detail=paper.errors.slice(0,2).map(item=>item.eventId+": "+item.error).join(" | ");
+              await this.state.storage.put("lastPaperSignalError",(pendingRetries?.count??0)+" source signal(s) remain in retry backoff"+(detail?": "+detail:""));
+            }else{
+              await this.state.storage.delete("lastPaperSignalError");
+            }
           }catch(error){
             await this.state.storage.put("lastPaperSignalError",error instanceof Error?error.message:"Paper signal processor failed");
           }
