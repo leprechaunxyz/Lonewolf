@@ -89,4 +89,12 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(alarms[0]).toBeGreaterThan(Date.now()+59_000);
   expect(alarms[0]).toBeLessThan(Date.now()+61_000);
  });
+
+ it("does not initialize paper processing without the Jupiter quote API credential",async()=>{
+  const {engine,values}=harness("paper",{jupiter:""});
+  await engine.alarm();
+  expect(mocks.createContext).not.toHaveBeenCalled();
+  expect(mocks.processSignals).not.toHaveBeenCalled();
+  expect(values.get("lastPaperSignalError")).toContain("JUPITER_API_KEY");
+ });
 });
