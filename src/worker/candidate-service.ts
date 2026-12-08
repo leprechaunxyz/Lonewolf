@@ -32,7 +32,7 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
  for(const address of addresses){
   await db.prepare("INSERT OR IGNORE INTO trader_profiles(address,status) VALUES(?,'candidate')").bind(address).run();
   if(!configured||!quoteMint){
-   await db.prepare("UPDATE trader_profiles SET qualification_status='unscored',qualification_reason='risk_configuration_incomplete',quote_mint=?,updated_at=datetime('now') WHERE address=?")
+   await db.prepare("UPDATE trader_profiles SET status=CASE WHEN status='following' THEN 'candidate' ELSE status END,qualification_status='unscored',qualification_reason='risk_configuration_incomplete',quote_mint=?,updated_at=datetime('now') WHERE address=?")
     .bind(quoteMint,address).run();
    result.unscored++;continue;
   }
@@ -80,16 +80,23 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
    maxDrawdownFraction:row.max_drawdown_fraction,consecutiveLosses:row.consecutive_losses,
    averageReturnFraction:row.average_return_fraction
   };
-  const score=scoreTraderCandidate(performance,{
-   return:Number(settings.get("scoring_weight_return")),winRate:Number(settings.get("scoring_weight_win_rate")),
-   profitFactor:Number(settings.get("scoring_weight_profit_factor")),drawdown:Number(settings.get("scoring_weight_drawdown")),
-   sampleReliability:Number(settings.get("scoring_weight_sample_reliability"))
-  },{
-   targetReturnFraction:Number(settings.get("target_return_fraction")),
-   targetProfitFactor:Number(settings.get("target_profit_factor")),
-   maximumDrawdownFraction:Number(settings.get("target_maximum_drawdown_fraction")),
-   minimumTradeSample:Number(settings.get("minimum_trade_sample"))
-  });
+  let score;
+  try{
+   score=scoreTraderCandidate(performance,{
+    return:Number(settings.get("scoring_weight_return")),winRate:Number(settings.get("scoring_weight_win_rate")),
+    profitFactor:Number(settings.get("scoring_weight_profit_factor")),drawdown:Number(settings.get("scoring_weight_drawdown")),
+    sampleReliability:Number(settings.get("scoring_weight_sample_reliability"))
+   },{
+    targetReturnFraction:Number(settings.get("target_return_fraction")),
+    targetProfitFactor:Number(settings.get("target_profit_factor")),
+    maximumDrawdownFraction:Number(settings.get("target_maximum_drawdown_fraction")),
+    minimumTradeSample:Number(settings.get("minimum_trade_sample"))
+   });
+  }catch{
+   await db.prepare("UPDATE trader_profiles SET status=CASE WHEN status='following' THEN 'candidate' ELSE status END,qualification_status='unscored',qualification_reason='invalid_scoring_configuration',quote_mint=?,updated_at=datetime('now') WHERE address=?")
+    .bind(quoteMint,address).run();
+   result.unscored++;continue;
+  }
   const reasons:string[]=[];
   if(performance.completedTrades<Number(settings.get("minimum_completed_trades")))reasons.push("insufficient_trade_sample");
   if(performance.netPnlQuote<Number(settings.get("minimum_net_profit_quote")))reasons.push("net_profit_below_threshold");
