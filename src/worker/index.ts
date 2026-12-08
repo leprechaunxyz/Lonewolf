@@ -340,8 +340,10 @@ export default {
         return json({ items: result.results ?? [] });
       }
       if (request.method === "POST" && url.pathname === "/api/control/stop") {
-        await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('trading_paused','1',datetime('now')) ON CONFLICT(key) DO UPDATE SET value='1',updated_at=datetime('now')").run();
-        await audit(env.DB, "operator", "GLOBAL_STOP_ENGAGED", {});
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('trading_paused','1',datetime('now')) ON CONFLICT(key) DO UPDATE SET value='1',updated_at=datetime('now')"),
+          env.DB.prepare("INSERT INTO audit_log(actor,action,details_json) VALUES(?,?,?)").bind("operator","GLOBAL_STOP_ENGAGED",JSON.stringify({}))
+        ]);
         let engineWake:unknown=null;
         try{const id=env.ENGINE.idFromName("primary");const response=await env.ENGINE.get(id).fetch(new Request("https://engine/wake",{method:"POST"}));engineWake=await response.json();}
         catch(error){engineWake={ok:false,error:error instanceof Error?error.message:"Engine wake request failed"};}
@@ -350,8 +352,10 @@ export default {
       if (request.method === "POST" && url.pathname === "/api/control/resume") {
         const body = await request.json() as { confirmation?: string };
         if (body.confirmation !== "RESUME LONE WOLF") return json({ error: "Explicit confirmation phrase required" }, 400);
-        await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('trading_paused','0',datetime('now')) ON CONFLICT(key) DO UPDATE SET value='0',updated_at=datetime('now')").run();
-        await audit(env.DB, "operator", "GLOBAL_STOP_CLEARED", { liveExecutionAvailable: false });
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('trading_paused','0',datetime('now')) ON CONFLICT(key) DO UPDATE SET value='0',updated_at=datetime('now')"),
+          env.DB.prepare("INSERT INTO audit_log(actor,action,details_json) VALUES(?,?,?)").bind("operator","GLOBAL_STOP_CLEARED",JSON.stringify({liveExecutionAvailable:false}))
+        ]);
         let engineWake:unknown=null;
         try{const id=env.ENGINE.idFromName("primary");const response=await env.ENGINE.get(id).fetch(new Request("https://engine/wake",{method:"POST"}));engineWake=await response.json();}
         catch(error){engineWake={ok:false,error:error instanceof Error?error.message:"Engine wake request failed"};}
