@@ -67,6 +67,22 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(alarms).toHaveLength(1);
   expect(alarms[0]).toBeGreaterThan(Date.now()+14*60_000);
  });
+
+ it("throttles completed discovery scans to one per six hours",async()=>{
+  const {engine}=harness("observe");
+  await engine.alarm();
+  await engine.alarm();
+  expect(mocks.discovery).toHaveBeenCalledOnce();
+ });
+ it("records discovery failures without stopping ingestion",async()=>{
+  mocks.discovery.mockRejectedValue(new Error("Helius discovery unavailable"));
+  const {engine,values}=harness("observe");
+  await engine.alarm();
+  expect(values.get("lastDiscoveryError")).toContain("Helius discovery unavailable");
+  expect(mocks.backfill).toHaveBeenCalledOnce();
+  expect(values.get("lastError")).toBeUndefined();
+ });
+
  it("does not initialize paper processing without the required Birdeye credential",async()=>{
   const {engine,values,alarms}=harness("paper",{birdeye:""});
   await engine.alarm();
