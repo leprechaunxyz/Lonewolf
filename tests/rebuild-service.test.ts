@@ -36,7 +36,7 @@ describe("rebuildWalletPositions",()=>{
   expect(result.tradeEventsWritten).toBe(3);
   expect(calls.some(c=>c.sql.includes("INSERT INTO positions"))).toBe(true);
   const sell=calls.find(c=>c.sql.includes("INSERT INTO trade_ledger")&&c.values[0]==="a-sell");
-  expect(sell?.values[7]).toBe(48);
+  expect(sell?.values[8]).toBe(48);
  });
 
  it("excludes tokens touched by transfers or oversells from trusted positions",async()=>{
