@@ -40,7 +40,7 @@ GitHub Actions typecheck and unit tests pass for the current implementation. Thi
 2. Build/deploy the current GitHub source to `lonewolf-operator`, including the new paper modules and Durable Object engine. Verify the deployed module bundle matches the repository commit.
 3. Configure a workers.dev subdomain or an explicitly selected custom domain. Do not expose the dashboard until the operator route is protected.
 4. Configure `ADMIN_TOKEN`, `HELIUS_API_KEY`, and `BIRDEYE_API_KEY` as Worker secrets. Optionally configure `JUPITER_API_KEY` for higher API rate limits. Never put secrets in GitHub or chat.
-5. Sign in and verify `/api/health`, D1, Durable Object binding, provider connectivity, and paper readiness.
+5. Sign in, start the Durable Object engine, and verify `/api/health`, D1, Durable Object binding, provider connectivity, and paper readiness. Readiness remains blocked while the engine is inactive.
 6. Rebuild the followed source wallets and confirm complete history and position integrity.
 7. Configure every required paper setting: base quote, initial capital, quote age, maximum source-signal age, simulated slippage, fees, price-impact limit, source-equity checkpoint age, all portfolio limits, reserve, and all token-safety thresholds.
 8. Confirm the paper readiness report has no blockers. Keep the global stop engaged until ready to begin simulation.
