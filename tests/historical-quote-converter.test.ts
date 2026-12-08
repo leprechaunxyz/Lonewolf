@@ -8,7 +8,7 @@ function database(cached:Record<string,number>={}){
   let values:any[]=[];const stmt={
    bind(...args:any[]){values=args;return stmt;},
    async first(){if(!sql.includes("SELECT price_usd"))return null;const key=values[0]+":"+values[1];const value=prices.get(key);return value===undefined?null:{price_usd:value};},
-   async run(){if(sql.includes("INSERT INTO historical_token_prices")){const [mint,time,price]=values;prices.set(mint+":"+time,price);writes.push({mint,time,price});}return {meta:{changes:1}};}
+   async run(){if(sql.includes("historical_token_prices")){const [mint,time,price]=values;prices.set(mint+":"+time,price);writes.push({mint,time,price});}return {meta:{changes:1}};}
   };return stmt;
  }} as unknown as D1QueryBinding;
  return {db,prices,writes};
@@ -31,7 +31,7 @@ describe("historical quote converter",()=>{
  it("reuses in-memory and durable cached prices within the same minute",async()=>{
   const bucket=Math.floor(1_700_000_029/60)*60,memory=database({["SOL:"+bucket]:100}),{provider:source,getHistoricalPriceUsd}=provider({USDC:1}),converter=new HistoricalQuoteConverter(memory.db,source);
   expect(await converter.convert(1,"SOL","USDC",1_700_000_029)).toBe(100);
-  expect(await converter.convert(2,"SOL","USDC",1_700_000_055)).toBe(200);
+  expect(await converter.convert(2,"SOL","USDC",1_700_000_035)).toBe(200);
   expect(getHistoricalPriceUsd).toHaveBeenCalledTimes(1);
   expect(getHistoricalPriceUsd).toHaveBeenCalledWith("USDC",bucket);
  });
