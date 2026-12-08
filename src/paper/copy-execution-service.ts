@@ -1,4 +1,5 @@
 import type {CopyPlan} from "../copy-trading/copy-planner.js";
+import {evaluatePaperBuyRisk,type PaperPortfolioRiskLimits,type PaperPortfolioRiskSnapshot} from "../risk/paper-risk-gate.js";
 import {executePersistentPaperOrder,type PaperRuntime} from "./paper-runtime.js";
 import type {PaperFill} from "./paper-executor.js";
 import type {PaperMarketQuote,JupiterPaperQuoteProvider} from "./jupiter-quote-provider.js";
