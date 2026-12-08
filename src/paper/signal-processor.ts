@@ -72,7 +72,11 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
     },nowSeconds);
     const snapshot=await buildPaperRiskSnapshot(context.runtime,db,context.quotes,{
      traderAddress:row.wallet_address,tokenMint:event.tokenMint,quoteMint:event.quoteMint,
-     maxQuoteAgeMs:context.configuration.execution.maxQuoteAgeMs
+     maxQuoteAgeMs:context.configuration.execution.maxQuoteAgeMs,
+     simulatedSlippageBps:context.configuration.execution.simulatedSlippageBps,
+     feeBps:context.configuration.execution.feeBps,
+     fixedFeeQuote:context.configuration.execution.fixedFeeQuote,
+     maxPriceImpactFraction:context.configuration.execution.maxPriceImpactFraction
     },nowMs);
     riskSnapshot=snapshot.snapshot;
     const risk=evaluatePaperBuyRisk(riskSnapshot,context.configuration.riskLimits,globalStopEngaged);
