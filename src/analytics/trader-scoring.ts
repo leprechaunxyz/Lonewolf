@@ -31,6 +31,8 @@ export function scoreTraderCandidate(
   weights: TraderScoringWeights,
   targets: TraderScoringTargets
 ): TraderScore {
+  const requiredWeightKeys:(keyof TraderScoringWeights)[]=["return","winRate","profitFactor","drawdown","sampleReliability"];
+  if(Object.keys(weights).length!==requiredWeightKeys.length||requiredWeightKeys.some(key=>!Object.prototype.hasOwnProperty.call(weights,key)))throw new RangeError("All five scoring weights are required and unknown weights are not allowed");
   const weightEntries = Object.entries(weights) as Array<[keyof TraderScoringWeights, number]>;
   let weightTotal = 0;
   for (const [key, value] of weightEntries) {
