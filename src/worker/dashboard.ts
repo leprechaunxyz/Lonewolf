@@ -69,7 +69,7 @@ button,input{font:inherit}button{cursor:pointer}.shell{max-width:1440px;margin:a
         <select id="settingKey" style="flex:1;min-width:220px;background:#090f15;border:1px solid var(--line);color:var(--text);padding:10px;border-radius:8px">
           <option value="mode">Operating mode (observe only)</option><option value="base_quote_mint">Base quote mint</option>
           <option value="max_active_traders">Maximum active traders</option><option value="minimum_completed_trades">Minimum completed trades (5D)</option>
-          <option value="minimum_win_rate">Minimum win rate (0–1)</option><option value="minimum_profit_factor">Minimum profit factor</option><option value="minimum_net_profit_quote">Minimum net profit (base quote)</option>
+          <option value="minimum_win_rate">Minimum win rate (0–1)</option><option value="minimum_profit_factor">Minimum profit factor</option><option value="minimum_net_profit_quote">Minimum net profit (base quote)</option><option value="paper_initial_capital_quote">Paper starting capital (base quote)</option>
           <option value="maximum_drawdown_fraction">Maximum trader drawdown fraction</option><option value="max_daily_loss_quote">Maximum daily loss</option>
           <option value="max_portfolio_drawdown_fraction">Maximum portfolio drawdown fraction</option><option value="max_total_open_exposure_quote">Maximum total open exposure</option>
           <option value="max_token_exposure_quote">Maximum token exposure</option><option value="max_trader_exposure_quote">Maximum trader exposure</option>
