@@ -36,10 +36,13 @@ describe("operator API authentication boundary",()=>{
   const {env}=environment();
   const secured={...env,HELIUS_API_KEY:"helius-secret-value",JUPITER_API_KEY:"jupiter-secret-value",BIRDEYE_API_KEY:"birdeye-secret-value"};
   const response=await worker.fetch(new Request("https://lonewolf/api/health"),secured as any);
-  const body=await response.text();
+  const body=await response.json() as any;
   expect(response.status).toBe(200);
-  expect(body).not.toContain("secret-value");
-  expect(body).toContain('"adminTokenConfigured":true');
+  expect(JSON.stringify(body)).not.toContain("secret-value");
+  expect(body.setup.adminTokenConfigured).toBe(true);
+  expect(body.setup.heliusKeyConfigured).toBe(true);
+  expect(body.setup.jupiterKeyConfigured).toBe(true);
+  expect(body.setup.birdeyeKeyConfigured).toBe(true);
  });
 });
 
