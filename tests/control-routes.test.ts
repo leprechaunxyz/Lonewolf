@@ -1,14 +1,14 @@
 import {describe,expect,it,vi} from "vitest";
 import worker from "../src/worker/index.js";
 
-function environment(options:{batchFails?:boolean}={}){
+function environment(options:{batchFails?:boolean;auditFails?:boolean}={}){
  const writes:string[]=[];
  const db:any={prepare:(sql:string)=>{
   const statement:any={
    bind(){return statement;},
    async first(){return sql.includes("risk_configuration")?{value:"paper"}:null;},
    async all(){return {results:[]};},
-   async run(){writes.push(sql);return {meta:{changes:1}};}
+   async run(){if(options.auditFails&&sql.includes("INSERT INTO audit_log"))throw new Error("audit store unavailable");writes.push(sql);return {meta:{changes:1}};}
   };
   return statement;
  }};
@@ -54,6 +54,16 @@ describe("global stop operator routes",()=>{
   const result=await response.json() as any;
   expect(response.status).toBe(200);
   expect(result).toMatchObject({ok:true,engineWake:{ok:true}});
+  expect(writes.some(sql=>sql.includes("trading_paused','1'"))).toBe(true);
+  expect(engineFetch).toHaveBeenCalledOnce();
+ });
+ it("keeps the global stop engaged even if its audit write fails",async()=>{
+  const {env,writes,engineFetch}=environment({auditFails:true});
+  const response=await call(env,"/api/control/stop");
+  const result=await response.json() as any;
+  expect(response.status).toBe(200);
+  expect(result.ok).toBe(true);
+  expect(result.auditWarning).toContain("audit store unavailable");
   expect(writes.some(sql=>sql.includes("trading_paused','1'"))).toBe(true);
   expect(engineFetch).toHaveBeenCalledOnce();
  });
