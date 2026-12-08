@@ -16,6 +16,7 @@ interface CheckpointRow {
   window_start: number;
   window_end: number;
   pagination_token: string | null;
+  completed: number;
 }
 export interface WatchlistBackfillResult {
   walletsScanned: number;
@@ -63,11 +64,13 @@ export async function runWatchlistBackfill(
   for (const wallet of wallets) {
     try {
       const checkpoint = await db.prepare(
-        "SELECT window_start,window_end,pagination_token FROM ingestion_checkpoints WHERE wallet_address=? AND provider='helius' AND completed=0 ORDER BY updated_at DESC LIMIT 1"
+        "SELECT window_start,window_end,pagination_token,completed FROM ingestion_checkpoints WHERE wallet_address=? AND provider='helius' ORDER BY updated_at DESC LIMIT 1"
       ).bind(wallet.wallet_address).first<CheckpointRow>();
-      const windowEnd = checkpoint?.window_end ?? nowSeconds;
-      const windowStart = checkpoint?.window_start ?? windowEnd - 5 * 24 * 60 * 60;
-      let cursor = checkpoint?.pagination_token ?? null;
+      const resuming = checkpoint !== null && checkpoint.completed === 0;
+      const windowStart = resuming ? checkpoint.window_start : checkpoint?.window_end ?? nowSeconds - 5 * 24 * 60 * 60;
+      const windowEnd = resuming ? checkpoint.window_end : nowSeconds;
+      if (windowStart >= windowEnd) continue;
+      let cursor = resuming ? checkpoint.pagination_token : null;
       let completed = false;
 
       for (let pageNumber = 0; pageNumber < maxPagesPerWallet; pageNumber += 1) {
