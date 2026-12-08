@@ -36,6 +36,23 @@ describe("following trader rebalance",()=>{
   expect(result.demoted).toEqual(["old-wallet"]);
   expect(writes.some(sql=>sql.includes("UPDATE trader_profiles SET status='candidate'"))).toBe(true);
  });
+ it("demotes followers removed from the active watchlist or using another quote mint",async()=>{
+  const prepared:string[]=[],writes:string[]=[];
+  const db={prepare:(sql:string)=>{
+   prepared.push(sql);
+   const statement={
+    bind(..._args:unknown[]){return statement;},
+    async first<T>(){if(sql.includes("base_quote_mint"))return {value:"USDC"} as T;if(sql.includes("max_active_traders"))return {value:"3"} as T;return null;},
+    async all<T>(){if(sql.includes("SELECT p.address FROM trader_profiles p"))return {results:[{address:"removed-wallet"},{address:"old-quote-wallet"}] as T[]};return {results:[] as T[]};},
+    async run(){writes.push(sql);return {meta:{changes:2}};}
+   };return statement;
+  }} as unknown as D1QueryBinding;
+  const result=await rebalanceFollowingTraders(db);
+  expect(result.demoted).toEqual(["removed-wallet","old-quote-wallet"]);
+  expect(prepared.some(sql=>sql.includes("NOT EXISTS")&&sql.includes("wallet_watchlist"))).toBe(true);
+  expect(prepared.some(sql=>sql.includes("JOIN wallet_watchlist w")&&sql.includes("w.status='active'"))).toBe(true);
+  expect(writes.some(sql=>sql.includes("quote_mint!=?")&&sql.includes("wallet_watchlist"))).toBe(true);
+ });
  it("uses normalized base-quote risk state when selecting qualified traders",async()=>{
   const prepared:string[]=[];
   const db={prepare:(sql:string)=>{
@@ -48,7 +65,8 @@ describe("following trader rebalance",()=>{
      return null;
     },
     async all<T>(){
-     if(sql.includes("FROM trader_profiles p"))return {results:[
+     if(sql.includes("SELECT p.address FROM trader_profiles p"))return {results:[{address:"removed-wallet"}] as T[]};
+     if(sql.includes("SELECT p.address,p.status"))return {results:[
       {address:"wallet-a",status:"candidate",qualification_status:"qualified",score:90,rolling_net_pnl:20,completed_trades:8,disqualified:0,history_complete:1}
      ] as T[]};
      return {results:[] as T[]};
