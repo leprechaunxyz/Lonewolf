@@ -21,6 +21,7 @@ export interface PaperCopyExecutionInput {
  riskSnapshot?:PaperPortfolioRiskSnapshot;
  riskLimits?:PaperPortfolioRiskLimits;
  globalStopEngaged?:boolean;
+ readGlobalStop?:()=>Promise<boolean>;
 }
 export type PaperCopyExecutionResult={status:"filled";fill:PaperFill;quote:PaperMarketQuote}|{status:"skipped";reason:string};
 
@@ -63,6 +64,7 @@ export async function executePaperCopyPlan(
  const slippageFraction=config.simulatedSlippageBps/10_000;
  const estimatedExecutionNotional=notionalQuote*(side==="buy"?1+slippageFraction:1-slippageFraction);
  const feeQuote=estimatedExecutionNotional*config.feeBps/10_000+config.fixedFeeQuote;
+ if(side==="buy"&&input.readGlobalStop&&await input.readGlobalStop())return {status:"skipped",reason:"global_stop_engaged"};
  const fill=await executePersistentPaperOrder(runtime,input.traderAddress,{
   idempotencyKey:input.idempotencyKey,side,tokenMint:input.tokenMint,quoteMint:input.quoteMint,
   tokenQuantity,referencePriceQuote:quote.referencePriceQuotePerToken,
