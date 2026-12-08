@@ -8,7 +8,7 @@ Trader analytics are computed from completed, normalized round-trip trades in a 
 - Gross and net PnL in a consistent quote asset.
 - Attributable fees.
 - Profit factor.
-- Maximum peak-to-trough drawdown on the ordered net-PnL curve. The absolute quote drawdown is preserved; the fractional metric saturates at 100% because cumulative profit can fall below zero and the D1 performance schema stores a bounded fraction.
+- Maximum peak-to-trough drawdown on the ordered net-PnL curve. The fractional metric is the true drawdown divided by the prior cumulative-profit peak and can exceed 100% when the curve falls below zero; migration 0019 removes the old database upper bound so the full fraction is preserved.
 - Current consecutive losing-trade count.
 - Aggregate net return relative to entry notional.
 
