@@ -12,7 +12,7 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 - Current wallet equity valuation via paginated Helius DAS inventory and Jupiter spot prices, with fail-closed handling for unsupported assets, missing prices, and incomplete pagination.
 - Event-time source equity from Birdeye hourly wallet inventory, repriced with historical USD token prices at the source swap timestamp and converted to the configured quote. This is a bounded hourly-balance approximation, not exact intra-hour wallet reconstruction.
 - Bounded Helius program-based wallet discovery across Jupiter, DFlow, and Pump.fun, with resumable scan cursors, idempotent evidence storage, and operator review before watchlist promotion.
-- Trader disqualification after three consecutive losing trades or 50% giveback from the profit high-water mark.
+- Trader disqualification after three consecutive losing trades or 50% giveback from the profit high-water mark. It blocks new buys; paper sells continue to mirror source exits, while forced liquidation of remaining inventory on disqualification is an unresolved risk-policy decision.
 - Portfolio risk evaluation, exposure caps, daily loss/drawdown checks, and global-stop logic.
 - Jupiter and Birdeye token-safety screening; unknown required evidence blocks buys.
 - Helius historical backfill, wallet-scoped normalized event IDs, average-cost position reconstruction, quote-specific performance, and explicit incomplete-history flags.
