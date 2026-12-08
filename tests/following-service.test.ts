@@ -3,6 +3,22 @@ import {rebalanceFollowingTraders} from "../src/worker/following-service.js";
 import type {D1QueryBinding} from "../src/worker/helius-service.js";
 
 describe("following trader rebalance",()=>{
+ it("demotes existing followers when required rebalance configuration is missing",async()=>{
+  const writes:string[]=[];
+  const db={prepare:(sql:string)=>{
+   const statement={
+    bind(..._args:unknown[]){return statement;},
+    async first<T>(){if(sql.includes("base_quote_mint"))return {value:"USDC"} as T;if(sql.includes("max_active_traders"))return null;return null;},
+    async all<T>(){if(sql.includes("SELECT address FROM trader_profiles"))return {results:[{address:"old-wallet"}] as T[]};return {results:[] as T[]};},
+    async run(){writes.push(sql);return {meta:{changes:1}};}
+   };return statement;
+  }} as unknown as D1QueryBinding;
+  const result=await rebalanceFollowingTraders(db);
+  expect(result.configured).toBe(false);
+  expect(result.selected).toEqual([]);
+  expect(result.demoted).toEqual(["old-wallet"]);
+  expect(writes.some(sql=>sql.includes("UPDATE trader_profiles SET status='candidate'"))).toBe(true);
+ });
  it("uses normalized base-quote risk state when selecting qualified traders",async()=>{
   const prepared:string[]=[];
   const db={prepare:(sql:string)=>{
