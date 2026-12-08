@@ -43,9 +43,12 @@ export async function runHeliusBackfill(
   };
 
   while (checkpoint.pagesCompleted < maxPages) {
-    const page = await client.scanAddress({
+    const page = await client.getTransactionHistory({
       address: options.address,
-      time: { gte: options.fromUnixSeconds, lt: options.toUnixSeconds },
+      blockTimeGte: options.fromUnixSeconds,
+      blockTimeLte: options.toUnixSeconds,
+      sortOrder: "asc",
+      status: "succeeded",
       limit: options.pageSize ?? 100,
       ...(paginationToken ? { paginationToken } : {}),
       tokenAccounts: "balanceChanged"
