@@ -1,0 +1,54 @@
+import {HeliusParsedEventsClient} from "../providers/helius/parsed-events-client.js";
+import {SOLANA_SWAP_PROGRAMS} from "../discovery/program-registry.js";
+import {scanSolanaSwapPrograms} from "../discovery/helius-program-discovery.js";
+import type {D1QueryBinding} from "./helius-service.js";
+interface DiscoveryState {
+ window_start:number;window_end:number;pagination_token:string|null;pages_scanned:number;
+ scanned_transactions:number;matched_transactions:number;credits_charged:number;completed:number;
+}
+export interface WalletDiscoveryRunResult {
+ programsScanned:number;pagesScanned:number;scannedTransactions:number;matchedTransactions:number;
+ creditsCharged:number;newEvidence:number;complete:boolean;pendingPrograms:string[];
+}
+/** Resumable, bounded, read-only discovery. Newly found wallets are evidence only, never auto-followed. */
+export async function runProgramWalletDiscovery(
+ db:D1QueryBinding,apiKey:string,nowSeconds=Math.floor(Date.now()/1000),maxPagesPerProgram=2
+):Promise<WalletDiscoveryRunResult>{
+ if(!apiKey.trim())throw new Error("HELIUS_API_KEY is not configured");
+ if(!Number.isSafeInteger(nowSeconds)||nowSeconds<=0)throw new RangeError("nowSeconds must be a valid Unix timestamp");
+ if(!Number.isInteger(maxPagesPerProgram)||maxPagesPerProgram<1||maxPagesPerProgram>10)throw new RangeError("maxPagesPerProgram must be between 1 and 10");
+ const client=new HeliusParsedEventsClient({apiKey});
+ const result:WalletDiscoveryRunResult={programsScanned:0,pagesScanned:0,scannedTransactions:0,matchedTransactions:0,creditsCharged:0,newEvidence:0,complete:true,pendingPrograms:[]};
+ for(const program of SOLANA_SWAP_PROGRAMS){
+  const state=await db.prepare("SELECT window_start,window_end,pagination_token,pages_scanned,scanned_transactions,matched_transactions,credits_charged,completed FROM wallet_discovery_state WHERE program_id=?")
+   .bind(program.id).first<DiscoveryState>();
+  const resuming=Boolean(state&&state.completed===0);
+  const windowStart=state?(resuming?state.window_start:state.window_end):nowSeconds-5*24*60*60;
+  const windowEnd=nowSeconds;
+  if(windowStart>=windowEnd)continue;
+  const scan=await scanSolanaSwapPrograms(client,{
+   startTime:windowStart,endTime:windowEnd,maxPagesPerProgram,programs:[program],
+   ...(resuming&&state?.pagination_token?{paginationTokens:{[program.id]:state.pagination_token}}:{})
+  });
+  result.programsScanned+=scan.programsScanned;
+  result.pagesScanned+=scan.pagesScanned;
+  result.scannedTransactions+=scan.scannedTransactions;
+  result.matchedTransactions+=scan.matchedTransactions;
+  result.creditsCharged+=scan.creditsCharged;
+  if(!scan.complete){result.complete=false;result.pendingPrograms.push(program.id);}
+  for(const evidence of scan.evidence){
+   const saved=await db.prepare("INSERT OR IGNORE INTO wallet_discovery_evidence(wallet_address,program_id,signature,block_time,token_mints_json) VALUES(?,?,?,?,?)")
+    .bind(evidence.walletAddress,evidence.programId,evidence.signature,evidence.timestamp,JSON.stringify(evidence.tokenMints)).run();
+   result.newEvidence+=saved.meta?.changes??0;
+  }
+  const pagesScanned=(resuming?state!.pages_scanned:0)+scan.pagesScanned;
+  const scannedTransactions=(resuming?state!.scanned_transactions:0)+scan.scannedTransactions;
+  const matchedTransactions=(resuming?state!.matched_transactions:0)+scan.matchedTransactions;
+  const creditsCharged=(resuming?state!.credits_charged:0)+scan.creditsCharged;
+  const paginationToken=scan.paginationTokens[program.id]??null;
+  await db.prepare(
+   "INSERT INTO wallet_discovery_state(program_id,window_start,window_end,pagination_token,pages_scanned,scanned_transactions,matched_transactions,credits_charged,completed,updated_at) VALUES(?,?,?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(program_id) DO UPDATE SET window_start=excluded.window_start,window_end=excluded.window_end,pagination_token=excluded.pagination_token,pages_scanned=excluded.pages_scanned,scanned_transactions=excluded.scanned_transactions,matched_transactions=excluded.matched_transactions,credits_charged=excluded.credits_charged,completed=excluded.completed,updated_at=datetime('now')"
+  ).bind(program.id,windowStart,windowEnd,paginationToken,pagesScanned,scannedTransactions,matchedTransactions,creditsCharged,scan.complete?1:0).run();
+ }
+ return result;
+}
