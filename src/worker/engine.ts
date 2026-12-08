@@ -1,5 +1,6 @@
 import { runWatchlistBackfill } from "./helius-service.js";
 import { rebuildWalletPositions } from "./rebuild-service.js";
+import { BirdeyeHistoricalPriceClient } from "../providers/birdeye/historical-price-client.js";
 import { refreshCandidateProfiles } from "./candidate-service.js";
 import { rebalanceFollowingTraders } from "./following-service.js";
 import type { D1QueryBinding } from "./helius-service.js";
@@ -61,7 +62,7 @@ export class LoneWolfEngine {
         2,
       );
       await this.state.storage.put("lastRun",result);
-      const rebuild = await rebuildWalletPositions(this.env.DB,result.completedWallets);
+      const rebuild = await rebuildWalletPositions(this.env.DB,result.completedWallets,this.env.BIRDEYE_API_KEY?{historicalPriceProvider:new BirdeyeHistoricalPriceClient({apiKey:this.env.BIRDEYE_API_KEY})}:{});
       await this.state.storage.put("lastRebuild",rebuild);
       const candidates = await refreshCandidateProfiles(this.env.DB,result.completedWallets);
       await this.state.storage.put("lastCandidateRefresh",candidates);
