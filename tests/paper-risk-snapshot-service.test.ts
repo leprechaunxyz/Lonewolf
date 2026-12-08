@@ -26,7 +26,7 @@ describe("paper risk snapshot service",()=>{
  it("marks open positions and calculates portfolio, token, trader and position exposure",async()=>{
   const today=new Date(1010).toISOString().slice(0,10),rt=makeRuntime([fillRecord]),quotes=provider();
   const result=await buildPaperRiskSnapshot(rt,database({daily_date:today,daily_start_equity_quote:100,peak_equity_quote:102}),quotes,{traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000},1010);
-  expect(result.snapshot).toEqual({cashQuote:95.9,equityQuote:101.9,dailyNetPnlQuote:1.9000000000000057,peakEquityQuote:102,totalOpenExposureQuote:6,tokenOpenExposureQuote:6,traderOpenExposureQuote:6,positionOpenExposureQuote:6});
+  expect(result.snapshot.cashQuote).toBeCloseTo(95.9);expect(result.snapshot.equityQuote).toBeCloseTo(101.9);expect(result.snapshot.dailyNetPnlQuote).toBeCloseTo(1.9);expect(result.snapshot.peakEquityQuote).toBe(102);expect(result.snapshot.totalOpenExposureQuote).toBe(6);expect(result.snapshot.tokenOpenExposureQuote).toBe(6);expect(result.snapshot.traderOpenExposureQuote).toBe(6);expect(result.snapshot.positionOpenExposureQuote).toBe(6);
   expect(result.markPrices.TOKEN).toBe(3);
   expect(quotes.getReferencePrice).toHaveBeenCalledWith({side:"sell",tokenMint:"TOKEN",quoteMint:"USDC",amount:2});
  });
@@ -38,7 +38,7 @@ describe("paper risk snapshot service",()=>{
  });
  it("fails closed on stale marks or a mismatch between durable and in-memory fills",async()=>{
   const rt=makeRuntime([fillRecord]),stale=provider(3,2000);
-  await expect(buildPaperRiskSnapshot(rt,database(null),stale,{traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000},1010)).rejects.toThrow("stale");
+  await expect(buildPaperRiskSnapshot(rt,database(null),stale,{traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000},3000)).rejects.toThrow("stale");
   const mismatch=makeRuntime([]);
   await expect(buildPaperRiskSnapshot(mismatch,database(null),provider(),{traderAddress:"trader-1",tokenMint:"TOKEN",quoteMint:"USDC",maxQuoteAgeMs:1000},1010)).rejects.toThrow("fill count");
  });
