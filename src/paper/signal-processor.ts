@@ -30,7 +30,7 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
  const stop=await db.prepare("SELECT value FROM app_settings WHERE key='trading_paused'").first<GlobalStopRow>();
  const globalStopEngaged=stop?.value!=="0";
  const pending=(await db.prepare(
-  "SELECT e.event_id,e.wallet_address,e.slot,e.event_index,e.payload_json,p.status AS trader_status,p.qualification_status FROM ingestion_events e JOIN trader_profiles p ON p.address=e.wallet_address LEFT JOIN paper_signal_attempts a ON a.event_id=e.event_id WHERE e.provider='helius' AND e.classification='swap_trade' AND e.processed=0 AND p.status IN ('following','candidate','disqualified') AND (a.event_id IS NULL OR (a.status='retry' AND a.next_attempt_at<=?) OR a.status IN ('filled','skipped')) ORDER BY e.slot,e.event_index LIMIT ?"
+  "SELECT e.event_id,e.wallet_address,e.slot,e.event_index,e.payload_json,p.status AS trader_status,p.qualification_status FROM ingestion_events e JOIN trader_profiles p ON p.address=e.wallet_address LEFT JOIN paper_signal_attempts a ON a.event_id=e.event_id WHERE e.provider='helius' AND e.classification='swap_trade' AND e.processed=0 AND p.status IN ('following','candidate','disqualified','rejected') AND (a.event_id IS NULL OR (a.status='retry' AND a.next_attempt_at<=?) OR a.status IN ('filled','skipped')) ORDER BY e.slot,e.event_index LIMIT ?"
  ).bind(nowSeconds,maxEvents).all<PendingEventRow>()).results??[];
  const result:PaperSignalProcessorResult={enabled:true,scanned:pending.length,filled:0,skipped:0,retried:0,errors:[]};
  for(const row of pending){
