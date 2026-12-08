@@ -28,6 +28,7 @@ jobs:
       - run: npm install
       - run: npm audit --audit-level=moderate
       - run: npm run typecheck
+      - run: node --check scripts/deploy-cloudflare.mjs
       - run: npm run build:worker
       - run: npm test
       - name: Upload source to the existing Worker without changing bindings or routes
