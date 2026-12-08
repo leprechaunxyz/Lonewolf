@@ -53,7 +53,7 @@ export function scoreTraderCandidate(
   if(Math.abs(performance.netPnlQuote-expectedNetPnl)>1e-8*Math.max(1,Math.abs(performance.netPnlQuote),Math.abs(expectedNetPnl)))throw new RangeError("Performance netPnlQuote does not reconcile with grossPnlQuote and feesQuote");
   if(Math.abs(performance.netPnlQuote-(performance.grossPnlQuote-performance.feesQuote))>1e-8*Math.max(1,Math.abs(performance.netPnlQuote),Math.abs(performance.grossPnlQuote),performance.feesQuote))throw new RangeError("Performance net PnL does not reconcile with gross PnL and fees");
   if(performance.winRate<0||performance.winRate>1)throw new RangeError("Performance winRate must be between 0 and 1");
-  if(performance.maxDrawdownFraction<0||performance.maxDrawdownFraction>1)throw new RangeError("Performance maxDrawdownFraction must be between 0 and 1");
+  if(performance.maxDrawdownFraction<0)throw new RangeError("Performance maxDrawdownFraction must be non-negative");
   if(!Number.isSafeInteger(performance.completedTrades)||performance.completedTrades<0)throw new RangeError("Performance completedTrades must be a non-negative safe integer");
   for(const [key,value] of Object.entries({wins:performance.wins,losses:performance.losses,consecutiveLosses:performance.consecutiveLosses}))if(!Number.isSafeInteger(value)||value<0||value>performance.completedTrades)throw new RangeError("Performance "+key+" must be a valid trade count");
   const expectedWinRate=performance.completedTrades>0?performance.wins/performance.completedTrades:0;
