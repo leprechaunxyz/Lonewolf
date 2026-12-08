@@ -80,7 +80,7 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
    maxDrawdownFraction:row.max_drawdown_fraction,consecutiveLosses:row.consecutive_losses,
    averageReturnFraction:row.average_return_fraction
   };
-  let score;
+  let score:ReturnType<typeof scoreTraderCandidate>;
   try{
    score=scoreTraderCandidate(performance,{
     return:Number(settings.get("scoring_weight_return")),winRate:Number(settings.get("scoring_weight_win_rate")),
