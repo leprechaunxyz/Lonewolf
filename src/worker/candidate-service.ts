@@ -1,0 +1,78 @@
+import { scoreTraderCandidate } from "../analytics/trader-scoring.js";
+import type { RollingTraderPerformance } from "../analytics/rolling-performance.js";
+import type { D1QueryBinding } from "./helius-service.js";
+
+interface SettingRow {key:string;value:string}
+interface PerformanceRow {
+ wallet_address:string;quote_mint:string;window_start:number;window_end:number;
+ completed_trades:number;wins:number;losses:number;win_rate:number;
+ gross_pnl_quote:number;net_pnl_quote:number;fees_quote:number;profit_factor:number|null;
+ max_drawdown_quote:number;max_drawdown_fraction:number;consecutive_losses:number;average_return_fraction:number;
+}
+export interface CandidateRefreshResult {scored:number;qualified:number;unqualified:number;unscored:number;quoteMint:string|null}
+
+/** Scores watched source wallets only when all operator-selected quote and scoring settings exist. */
+export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses?:string[]):Promise<CandidateRefreshResult>{
+ const watched=walletAddresses!==undefined
+  ? [...new Set(walletAddresses)].map(wallet_address=>({wallet_address}))
+  : (await db.prepare("SELECT wallet_address FROM wallet_watchlist WHERE status='active'").all<{wallet_address:string}>()).results??[];
+ const addresses=watched.map(row=>row.wallet_address);
+ const settingsRows=(await db.prepare("SELECT key,value FROM risk_configuration WHERE enabled=1").all<SettingRow>()).results??[];
+ const settings=new Map(settingsRows.map(row=>[row.key,row.value]));
+ const quoteMint=settings.get("base_quote_mint")??null;
+ const required=[
+  "base_quote_mint","scoring_weight_return","scoring_weight_win_rate","scoring_weight_profit_factor",
+  "scoring_weight_drawdown","scoring_weight_sample_reliability","target_return_fraction","target_profit_factor",
+  "target_maximum_drawdown_fraction","minimum_trade_sample","minimum_completed_trades","minimum_net_profit_quote",
+  "minimum_win_rate","minimum_profit_factor","maximum_drawdown_fraction"
+ ];
+ const configured=required.every(key=>settings.has(key));
+ const result:CandidateRefreshResult={scored:0,qualified:0,unqualified:0,unscored:0,quoteMint};
+ for(const address of addresses){
+  await db.prepare("INSERT OR IGNORE INTO trader_profiles(address,status) VALUES(?,'candidate')").bind(address).run();
+  if(!configured||!quoteMint){
+   await db.prepare("UPDATE trader_profiles SET qualification_status='unscored',qualification_reason='risk_configuration_incomplete',quote_mint=?,updated_at=datetime('now') WHERE address=?")
+    .bind(quoteMint,address).run();
+   result.unscored++;continue;
+  }
+  const row=await db.prepare("SELECT wallet_address,quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction FROM trader_quote_performance WHERE wallet_address=? AND quote_mint=? ORDER BY window_end DESC LIMIT 1")
+   .bind(address,quoteMint).first<PerformanceRow>();
+  if(!row){
+   await db.prepare("UPDATE trader_profiles SET qualification_status='unscored',qualification_reason='no_completed_cycles_in_base_quote',quote_mint=?,updated_at=datetime('now') WHERE address=?")
+    .bind(quoteMint,address).run();
+   result.unscored++;continue;
+  }
+  const performance:RollingTraderPerformance={
+   traderAddress:address,windowStart:row.window_start*1000,windowEnd:row.window_end*1000,
+   completedTrades:row.completed_trades,wins:row.wins,losses:row.losses,winRate:row.win_rate,
+   grossPnlQuote:row.gross_pnl_quote,netPnlQuote:row.net_pnl_quote,feesQuote:row.fees_quote,
+   profitFactor:row.profit_factor,maxDrawdownQuote:row.max_drawdown_quote,
+   maxDrawdownFraction:row.max_drawdown_fraction,consecutiveLosses:row.consecutive_losses,
+   averageReturnFraction:row.average_return_fraction
+  };
+  const score=scoreTraderCandidate(performance,{
+   return:Number(settings.get("scoring_weight_return")),winRate:Number(settings.get("scoring_weight_win_rate")),
+   profitFactor:Number(settings.get("scoring_weight_profit_factor")),drawdown:Number(settings.get("scoring_weight_drawdown")),
+   sampleReliability:Number(settings.get("scoring_weight_sample_reliability"))
+  },{
+   targetReturnFraction:Number(settings.get("target_return_fraction")),
+   targetProfitFactor:Number(settings.get("target_profit_factor")),
+   maximumDrawdownFraction:Number(settings.get("target_maximum_drawdown_fraction")),
+   minimumTradeSample:Number(settings.get("minimum_trade_sample"))
+  });
+  const reasons:string[]=[];
+  if(performance.completedTrades<Number(settings.get("minimum_completed_trades")))reasons.push("insufficient_trade_sample");
+  if(performance.netPnlQuote<Number(settings.get("minimum_net_profit_quote")))reasons.push("net_profit_below_threshold");
+  if(performance.winRate<Number(settings.get("minimum_win_rate")))reasons.push("win_rate_below_threshold");
+  const effectiveProfitFactor=performance.profitFactor??(performance.netPnlQuote>0?Number.POSITIVE_INFINITY:0);
+  if(effectiveProfitFactor<Number(settings.get("minimum_profit_factor")))reasons.push("profit_factor_below_threshold");
+  if(performance.maxDrawdownFraction>Number(settings.get("maximum_drawdown_fraction")))reasons.push("drawdown_above_threshold");
+  if(performance.consecutiveLosses>=3)reasons.push("three_consecutive_losses");
+  const qualificationStatus=reasons.length===0?"qualified":"not_qualified";
+  await db.prepare("UPDATE trader_profiles SET score=?,rolling_net_pnl=?,win_rate=?,completed_trades=?,consecutive_losses=?,qualification_status=?,qualification_reason=?,quote_mint=?,updated_at=datetime('now') WHERE address=?")
+   .bind(score.score,performance.netPnlQuote,performance.winRate,performance.completedTrades,performance.consecutiveLosses,
+    qualificationStatus,reasons.length?reasons.join(","):null,quoteMint,address).run();
+  result.scored++;if(qualificationStatus==="qualified")result.qualified++;else result.unqualified++;
+ }
+ return result;
+}
