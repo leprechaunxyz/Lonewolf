@@ -4,6 +4,7 @@ export interface HeliusScanRequest {
   limit?: number;
   paginationToken?: string;
   tokenAccounts?: "balanceChanged" | "all";
+  match?: Record<string, unknown>;
 }
 
 export interface HeliusHistoryRequest {
@@ -114,7 +115,7 @@ export class HeliusParsedEventsClient {
     }
     const body = {
       address: request.address,
-      match: {},
+      match: request.match ?? {},
       time: request.time,
       returnShape: "transactions",
       limit: request.limit ?? 100,
