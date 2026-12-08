@@ -28,6 +28,7 @@ export interface PaperFillRecord {
   filled_at: number;
 }
 export interface PaperReplayRecord {
+  traderAddress:string;
   request: PaperOrderRequest;
   fill: PaperFillRecord;
 }
