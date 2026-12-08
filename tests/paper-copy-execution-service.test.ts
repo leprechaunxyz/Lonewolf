@@ -48,6 +48,16 @@ describe("paper copy execution service",()=>{
 
 
 
+ it("rechecks the global stop after pricing and token checks before persisting a buy",async()=>{
+  const rt=runtime(),quotes=provider(),tokenSafety=safety();
+  const readGlobalStop=vi.fn().mockResolvedValue(true);
+  const result=await executePaperCopyPlan(rt,quotes,tokenSafety,{traderAddress:"trader",idempotencyKey:"sig:stop-race",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,readGlobalStop,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config);
+  expect(result).toEqual({status:"skipped",reason:"global_stop_engaged"});
+  expect(quotes.getReferencePrice).toHaveBeenCalledOnce();
+  expect(tokenSafety.evaluate).toHaveBeenCalledOnce();
+  expect(readGlobalStop).toHaveBeenCalledOnce();
+  expect(rt.store.createOrder).not.toHaveBeenCalled();
+ });
  it("blocks new buys when the global stop is engaged",async()=>{
   const rt=runtime(),quotes=provider();
   const result=await executePaperCopyPlan(rt,quotes,safety(),{traderAddress:"trader",idempotencyKey:"sig:6",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:true,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config);
