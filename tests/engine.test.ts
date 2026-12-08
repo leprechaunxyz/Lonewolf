@@ -46,6 +46,21 @@ beforeEach(()=>{
  mocks.markPortfolio.mockResolvedValue({snapshot:{equityQuote:500},markPrices:{},asOf:Date.now()});
 });
 describe("LONE WOLF Durable Object engine",()=>{
+ it("wakes an active engine promptly after an operating-mode change",async()=>{
+  const {engine,storage,alarms}=harness("observe");
+  const response=await engine.fetch(new Request("https://engine/wake",{method:"POST"}));
+  expect(response.status).toBe(200);
+  expect((await response.json()).ok).toBe(true);
+  expect(storage.setAlarm).toHaveBeenCalledOnce();
+  expect(alarms[0]).toBeGreaterThan(Date.now());
+  expect(alarms[0]).toBeLessThan(Date.now()+2000);
+ });
+ it("does not schedule a wake for an inactive engine",async()=>{
+  const {engine,storage}=harness("observe",{active:false});
+  const response=await engine.fetch(new Request("https://engine/wake",{method:"POST"}));
+  expect(response.status).toBe(409);
+  expect(storage.setAlarm).not.toHaveBeenCalled();
+ });
  it("does not run while the engine is inactive",async()=>{
   const {engine,storage}=harness("paper",{active:false});
   await engine.alarm();
