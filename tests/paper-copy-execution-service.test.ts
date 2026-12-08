@@ -12,7 +12,7 @@ function runtime(){
  return {executor:new PaperExecutor({USDC:100}),store,initialCash:{USDC:100},restoredFills:0,cancelledOrphanedOrders:0,poisoned:false} as PaperRuntime;
 }
 function provider(priceImpactFraction:number|null=0.01){
- return {getReferencePrice:vi.fn().mockResolvedValue({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,referencePriceQuotePerToken:2,quoteTimestamp:100,receivedAt:110,priceImpactFraction,provider:"jupiter"})} as unknown as JupiterPaperQuoteProvider;
+ return {getReferencePrice:vi.fn().mockResolvedValue({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",referencePriceQuotePerToken:2,quoteTimestamp:100,receivedAt:110,priceImpactFraction,provider:"jupiter"})} as unknown as JupiterPaperQuoteProvider;
 }
 describe("paper copy execution service",()=>{
  it("executes a risk-approved proportional buy using a fresh quote-only price",async()=>{
@@ -24,7 +24,7 @@ describe("paper copy execution service",()=>{
    expect(result.fill.feeQuote).toBeCloseTo(0.02);
    expect(result.fill.mode).toBe("paper");
   }
-  expect(quotes.getReferencePrice).toHaveBeenCalledWith({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,amount:10});
+  expect(quotes.getReferencePrice).toHaveBeenCalledWith({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",amount:10});
  });
  it("executes partial exits and returns explicit skips without quoting",async()=>{
   const rt=runtime(),quotes=provider();
@@ -41,6 +41,14 @@ describe("paper copy execution service",()=>{
  it("blocks a paper order when Jupiter omits price impact",async()=>{
   const rt=runtime(),quotes=provider(null);
   await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:5",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact is unavailable");
+  expect(rt.store.createOrder).not.toHaveBeenCalled();
+ });
+
+ it("blocks buys at the copy-execution boundary when the global stop is engaged",async()=>{
+  const rt=runtime(),quotes=provider();
+  const result=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:6",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:true,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config);
+  expect(result).toEqual({status:"skipped",reason:"global_stop_engaged"});
+  expect(quotes.getReferencePrice).not.toHaveBeenCalled();
   expect(rt.store.createOrder).not.toHaveBeenCalled();
  });
 });
