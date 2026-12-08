@@ -77,6 +77,22 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(mocks.candidates).toHaveBeenCalledWith(expect.anything());
   expect(mocks.following).toHaveBeenCalledOnce();
  });
+ it("blocks paper signals when a backfill completes with per-wallet errors",async()=>{
+  mocks.backfill.mockResolvedValue({completedWallets:["wallet"],walletsScanned:1,errors:[{walletAddress:"wallet",error:"partial history"}]});
+  const {engine,values}=harness("paper");
+  await engine.alarm();
+  expect(values.get("lastBackfillError")).toContain("partial history");
+  expect(mocks.candidates).toHaveBeenCalledOnce();
+  expect(mocks.processSignals).not.toHaveBeenCalled();
+ });
+ it("blocks paper signals when position rebuilding reports per-wallet errors",async()=>{
+  mocks.rebuild.mockResolvedValue({errors:[{walletAddress:"wallet",error:"reconstruction failed"}]});
+  const {engine,values}=harness("paper");
+  await engine.alarm();
+  expect(values.get("lastRebuildError")).toContain("reconstruction failed");
+  expect(mocks.candidates).toHaveBeenCalledOnce();
+  expect(mocks.processSignals).not.toHaveBeenCalled();
+ });
  it("continues qualification refresh after a position rebuild exception but blocks paper signals",async()=>{
   mocks.rebuild.mockRejectedValue(new Error("D1 rebuild unavailable"));
   const {engine,values}=harness("paper");
