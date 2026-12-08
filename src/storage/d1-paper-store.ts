@@ -72,7 +72,7 @@ export class D1PaperStore {
 
   async listFilledOrderRequests():Promise<PaperReplayRecord[]>{
     const result=await this.db.prepare(
-      "SELECT o.request_json,f.idempotency_key,f.token_quantity,f.execution_price_quote,f.notional_quote,f.fee_quote,f.realized_pnl_quote,f.filled_at FROM paper_orders o JOIN paper_fills f ON f.idempotency_key=o.idempotency_key ORDER BY f.filled_at,o.idempotency_key"
+      "SELECT o.request_json,f.idempotency_key,f.token_quantity,f.execution_price_quote,f.notional_quote,f.fee_quote,f.realized_pnl_quote,f.filled_at FROM paper_orders o JOIN paper_fills f ON f.idempotency_key=o.idempotency_key ORDER BY f.rowid ASC"
     ).all<{request_json:string}&PaperFillRecord>();
     return (result.results??[]).map(row=>({
       request:JSON.parse(row.request_json) as PaperOrderRequest,
