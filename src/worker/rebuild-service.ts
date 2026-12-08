@@ -185,6 +185,7 @@ export async function rebuildWalletPositions(db:D1QueryBinding,walletAddresses?:
     await db.prepare("INSERT INTO trader_base_quote_risk_state(wallet_address,base_quote_mint,current_net_pnl_quote,profit_high_water_mark_quote,consecutive_losses,history_complete,disqualified,disqualification_reasons,updated_at) VALUES(?,?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(wallet_address,base_quote_mint) DO UPDATE SET current_net_pnl_quote=excluded.current_net_pnl_quote,profit_high_water_mark_quote=MAX(trader_base_quote_risk_state.profit_high_water_mark_quote,excluded.profit_high_water_mark_quote),consecutive_losses=excluded.consecutive_losses,history_complete=excluded.history_complete,disqualified=CASE WHEN trader_base_quote_risk_state.disqualified=1 OR excluded.disqualified=1 THEN 1 ELSE 0 END,disqualification_reasons=excluded.disqualification_reasons,updated_at=datetime('now')")
      .bind(wallet,configuredBaseQuote,normalizedRisk.currentNetPnlQuote,normalizedRisk.profitHighWaterMarkQuote,
       normalizedRisk.consecutiveLosses,valuationComplete?1:0,normalizedRisk.disqualified?1:0,JSON.stringify(normalizedRisk.reasons)).run();
+    result.riskRowsWritten++;
    }
    result.walletsProcessed+=1;
    result.positionsWritten+=positions.length;
