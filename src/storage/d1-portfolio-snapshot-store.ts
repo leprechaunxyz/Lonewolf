@@ -23,10 +23,10 @@ export class D1PortfolioSnapshotStore {
   const holdingsJson=JSON.stringify(snapshot.holdings);
   const result=await this.db.prepare(
    "INSERT OR IGNORE INTO trader_portfolio_snapshots(wallet_address,quote_mint,snapshot_at,equity_quote,native_sol,holdings_json,valuation_complete) VALUES(?,?,?,?,?,?,1)"
-  ).bind(snapshot.walletAddress,snapshot.quoteMint,snapshot.snapshotAt,snapshot.equityQuote,snapshot.nativeSol,holdingsJson).run();
+  ).bind(snapshot.walletAddress,snapshot.quoteMint,Math.floor(snapshot.snapshotAt/1000),snapshot.equityQuote,snapshot.nativeSol,holdingsJson).run();
   const stored=await this.db.prepare(
    "SELECT wallet_address,quote_mint,snapshot_at,equity_quote,native_sol,holdings_json,valuation_complete FROM trader_portfolio_snapshots WHERE wallet_address=? AND quote_mint=? AND snapshot_at=?"
-  ).bind(snapshot.walletAddress,snapshot.quoteMint,snapshot.snapshotAt).first<SnapshotRow>();
+  ).bind(snapshot.walletAddress,snapshot.quoteMint,Math.floor(snapshot.snapshotAt/1000)).first<SnapshotRow>();
   if(!stored)throw new Error("Portfolio snapshot was not persisted");
   if(stored.equity_quote!==snapshot.equityQuote||stored.native_sol!==snapshot.nativeSol||
     stored.holdings_json!==holdingsJson||stored.valuation_complete!==1){
@@ -44,8 +44,8 @@ export class D1PortfolioSnapshotStore {
   if(!Number.isSafeInteger(at)||at<=0||!Number.isFinite(maxAgeMs)||maxAgeMs<0)throw new RangeError("Snapshot time and maxAgeMs must be valid");
   const row=await this.db.prepare(
    "SELECT wallet_address,quote_mint,snapshot_at,equity_quote,native_sol,holdings_json,valuation_complete FROM trader_portfolio_snapshots WHERE wallet_address=? AND quote_mint=? AND valuation_complete=1 AND snapshot_at<=? ORDER BY snapshot_at DESC LIMIT 1"
-  ).bind(walletAddress,quoteMint,at).first<SnapshotRow>();
-  if(!row||at-row.snapshot_at>maxAgeMs)return null;
+  ).bind(walletAddress,quoteMint,Math.floor(at/1000)).first<SnapshotRow>();
+  if(!row||at-row.snapshot_at*1000>maxAgeMs)return null;
   return decode(row);
  }
 }
@@ -55,5 +55,5 @@ function decode(row:SnapshotRow):StoredPortfolioSnapshot{
   throw new Error("Stored portfolio snapshot is corrupt or incomplete");
  }
  return {walletAddress:row.wallet_address,quoteMint:row.quote_mint,equityQuote:row.equity_quote,
-  nativeSol:row.native_sol,holdings,snapshotAt:row.snapshot_at,valuationComplete:true};
+  nativeSol:row.native_sol,holdings,snapshotAt:row.snapshot_at*1000,valuationComplete:true};
 }
