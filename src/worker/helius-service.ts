@@ -24,6 +24,7 @@ export interface WatchlistBackfillResult {
   normalizedEvents: number;
   acceptedTrades: number;
   completeWallets: number;
+  updatedWallets: string[];
   errors: Array<{walletAddress: string; error: string}>;
 }
 
@@ -45,7 +46,7 @@ export async function runWatchlistBackfill(
   const store = new D1EventStore(db);
   const result: WatchlistBackfillResult = {
     walletsScanned: wallets.length, pagesScanned: 0, transactionsSeen: 0,
-    normalizedEvents: 0, acceptedTrades: 0, completeWallets: 0, errors: []
+    normalizedEvents: 0, acceptedTrades: 0, completeWallets: 0, updatedWallets: [], errors: []
   };
 
 
@@ -73,6 +74,7 @@ export async function runWatchlistBackfill(
         });
         result.pagesScanned += 1;
         result.transactionsSeen += response.data.length;
+        if (!result.updatedWallets.includes(wallet.wallet_address)) result.updatedWallets.push(wallet.wallet_address);
 
         for (const raw of response.data) {
           if (typeof raw !== "object" || raw === null) continue;
