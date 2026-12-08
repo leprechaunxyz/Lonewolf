@@ -339,14 +339,21 @@ export default {
       if (request.method === "POST" && url.pathname === "/api/control/stop") {
         await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('trading_paused','1',datetime('now')) ON CONFLICT(key) DO UPDATE SET value='1',updated_at=datetime('now')").run();
         await audit(env.DB, "operator", "GLOBAL_STOP_ENGAGED", {});
-        return json({ ok: true, message: "Global stop engaged. New exposure is paused." });
+        let engineWake:unknown=null;
+        try{const id=env.ENGINE.idFromName("primary");const response=await env.ENGINE.get(id).fetch(new Request("https://engine/wake",{method:"POST"}));engineWake=await response.json();}
+        catch(error){engineWake={ok:false,error:error instanceof Error?error.message:"Engine wake request failed"};}
+        return json({ ok: true, message: "Global stop engaged. New exposure is paused.",engineWake });
       }
       if (request.method === "POST" && url.pathname === "/api/control/resume") {
         const body = await request.json() as { confirmation?: string };
         if (body.confirmation !== "RESUME LONE WOLF") return json({ error: "Explicit confirmation phrase required" }, 400);
         await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('trading_paused','0',datetime('now')) ON CONFLICT(key) DO UPDATE SET value='0',updated_at=datetime('now')").run();
         await audit(env.DB, "operator", "GLOBAL_STOP_CLEARED", { liveExecutionAvailable: false });
-        return json({ ok: true, message: "Pause cleared. Observe mode remains active; live execution is unavailable." });
+        let engineWake:unknown=null;
+        try{const id=env.ENGINE.idFromName("primary");const response=await env.ENGINE.get(id).fetch(new Request("https://engine/wake",{method:"POST"}));engineWake=await response.json();}
+        catch(error){engineWake={ok:false,error:error instanceof Error?error.message:"Engine wake request failed"};}
+        const mode=await env.DB.prepare("SELECT value FROM risk_configuration WHERE key='mode' AND enabled=1").first<{value:string}>();
+        return json({ ok: true, message: "Pause cleared in "+(mode?.value??"observe")+" mode. Live execution remains unavailable.",engineWake });
       }
       return json({ error: "Not found" }, 404);
     } catch (error) {
