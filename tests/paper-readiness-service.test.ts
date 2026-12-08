@@ -10,7 +10,7 @@ const settings=[
 ];
 function database(rows:any[]=settings,counts={activeWallets:0,qualifiedFollowedTraders:0,completeRiskStates:0},baseline:any=null,fills=0){
  const db={prepare:(sql:string)=>{
-  const stmt:any={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:rows}),first:vi.fn().mockImplementation(async()=>sql.includes("paper_runtime_baseline")?baseline:sql.includes("paper_fills")?{count:fills}:{count:sql.includes("wallet_watchlist")?counts.activeWallets:sql.includes("JOIN trader_risk_state")?counts.completeRiskStates:sql.includes("trader_profiles")?counts.qualifiedFollowedTraders:counts.completeRiskStates})};
+  const stmt:any={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:rows}),first:vi.fn().mockImplementation(async()=>sql.includes("paper_runtime_baseline")?baseline:sql.includes("paper_fills")?{count:fills}:{count:sql.includes("wallet_watchlist")?counts.activeWallets:sql.includes("JOIN trader_base_quote_risk_state")?counts.completeRiskStates:sql.includes("trader_profiles")?counts.qualifiedFollowedTraders:counts.completeRiskStates})};
   return stmt;
  }} as unknown as D1QueryBinding;
  return db;
