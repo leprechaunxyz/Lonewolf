@@ -30,12 +30,12 @@ export async function executePersistentPaperOrder(
    try{await restoreExecutorFromDurableLedger(runtime);}
    catch(error){runtime.poisoned=true;runtime.poisonReason=error instanceof Error?error.message:"filled order recovery failed";throw new Error("Paper runtime halted: filled order is missing from the in-memory ledger and durable replay failed");}
   }
-  try{return runtime.executor.execute(request);}
+  try{return runtime.executor.execute(request,traderAddress);}
   catch(error){runtime.poisoned=true;runtime.poisonReason=error instanceof Error?error.message:"filled order replay failed";throw new Error("Paper runtime halted: persisted fill does not match the in-memory ledger");}
  }
  if(order.status!=="planned")throw new Error("Paper order is not in a fillable state: "+order.status);
  let fill:PaperFill;
- try{fill=runtime.executor.execute(request);}
+ try{fill=runtime.executor.execute(request,traderAddress);}
  catch(error){
   await runtime.store.rejectOrder(request.idempotencyKey,error instanceof Error?error.message:"Paper execution failed");
   throw error;
@@ -64,7 +64,7 @@ async function restoreExecutorFromDurableLedger(runtime:PaperRuntime):Promise<vo
 }
 function replayRecords(executor:PaperExecutor,records:PaperReplayRecord[]):void{
  for(const record of records){
-  const replayed=executor.execute(record.request),persisted=record.fill;
+  const replayed=executor.execute(record.request,record.traderAddress),persisted=record.fill;
   if(replayed.idempotencyKey!==persisted.idempotency_key||
    replayed.tokenQuantity!==persisted.token_quantity||
    replayed.executionPriceQuote!==persisted.execution_price_quote||
