@@ -9,7 +9,7 @@ describe("paper portfolio risk gate",()=>{
  it("blocks new exposure for global stop, daily loss, or portfolio drawdown",()=>{
   expect(evaluatePaperBuyRisk(snapshot,limits,true).reasons).toContain("global_stop_engaged");
   expect(evaluatePaperBuyRisk({...snapshot,dailyNetPnlQuote:-10},limits,false).reasons).toContain("daily_loss_limit_reached");
-  expect(evaluatePaperBuyRisk({...snapshot,equityQuote:79,peakEquityQuote:100},limits,false).reasons).toContain("portfolio_drawdown_limit_reached");
+  expect(evaluatePaperBuyRisk({...snapshot,equityQuote:79,cashQuote:70,peakEquityQuote:100},limits,false).reasons).toContain("portfolio_drawdown_limit_reached");
  });
  it("preserves configured operating reserve and blocks when any exposure cap is full",()=>{
   expect(evaluatePaperBuyRisk({...snapshot,cashQuote:10},limits,false).maximumAdditionalNotionalQuote).toBe(0);
