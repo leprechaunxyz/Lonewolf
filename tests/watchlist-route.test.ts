@@ -31,6 +31,15 @@ describe("watchlist operator status route",()=>{
   expect(writes.some(sql=>sql.includes("INSERT INTO audit_log"))).toBe(true);
   expect(engineFetch).toHaveBeenCalledOnce();
  });
+ it("adds a monitored wallet and wakes the active engine",async()=>{
+  const {env,writes,engineFetch}=environment();
+  const response=await worker.fetch(new Request("https://lonewolf/api/watchlist",{method:"POST",headers:{authorization:"Bearer test-admin-token","content-type":"application/json"},body:JSON.stringify({address:wallet,label:"test"})}),env as any);
+  const result=await response.json() as any;
+  expect(response.status).toBe(200);
+  expect(result).toMatchObject({ok:true,engineWake:{ok:true}});
+  expect(writes.some(sql=>sql.includes("INSERT INTO wallet_watchlist"))).toBe(true);
+  expect(engineFetch).toHaveBeenCalledOnce();
+ });
  it("rejects invalid watchlist statuses",async()=>{
   const {env,writes,engineFetch}=environment();
   const response=await call(env,{walletAddress:wallet,status:"deleted"});
