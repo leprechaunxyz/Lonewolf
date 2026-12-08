@@ -68,6 +68,20 @@ export default {
           openPositions: positions
         });
       }
+      if (request.method === "GET" && url.pathname === "/api/watchlist") {
+        const result = await env.DB.prepare("SELECT wallet_address,label,source,status,added_at,updated_at FROM wallet_watchlist ORDER BY added_at DESC LIMIT 200").all();
+        return json({ items: result.results ?? [] });
+      }
+      if (request.method === "POST" && url.pathname === "/api/watchlist") {
+        const body = await request.json() as { address?: string; label?: string };
+        const address = body.address?.trim() ?? "";
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return json({ error: "Invalid Solana wallet address format" }, 400);
+        const label = (body.label ?? "").trim().slice(0, 48);
+        await env.DB.prepare("INSERT INTO wallet_watchlist(wallet_address,label,source,status) VALUES(?,?,'operator','active') ON CONFLICT(wallet_address) DO UPDATE SET label=excluded.label,status='active',updated_at=datetime('now')")
+          .bind(address, label || null).run();
+        await audit(env.DB, "operator", "WALLET_ADDED_TO_DISCOVERY", { address, label });
+        return json({ ok: true, message: "Wallet added to discovery queue." });
+      }
       if (request.method === "GET" && url.pathname === "/api/traders") {
         const result = await env.DB.prepare("SELECT address,status,score,rolling_net_pnl,win_rate,completed_trades,consecutive_losses,disqualification_reason,updated_at FROM trader_profiles ORDER BY CASE status WHEN 'following' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END, score DESC LIMIT 200").all();
         return json({ items: result.results ?? [] });
