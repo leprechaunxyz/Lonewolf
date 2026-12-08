@@ -14,7 +14,7 @@ function dbFor(events:WalletActivityEvent[],walletIntegrityReason?:string){
   let values:unknown[]=[];
   const stmt={
    bind(...args:unknown[]){values=args;return stmt;},
-   async all(){return sql.includes("SELECT payload_json")?{results:events.map(e=>({payload_json:JSON.stringify(e)}))}:{results:[]};},
+   async all(){return sql.includes("SELECT payload_json")?{results:events.map(e=>({payload_json:JSON.stringify(e)}))}:sql.includes("wallet_watchlist")?{results:[{wallet_address:"wallet"}]}:{results:[]};},
    async first(){return walletIntegrityReason?{reason:walletIntegrityReason}:null;},
    async run(){calls.push({sql,values});return {meta:{changes:1}};}
   };
