@@ -69,22 +69,54 @@ export class LoneWolfEngine {
           await this.state.storage.put("lastDiscoveryError",error instanceof Error?error.message:"Wallet discovery failed");
         }
       }
-      const result = await runWatchlistBackfill(
-        this.env.DB,
-        this.env.HELIUS_API_KEY,
-        nowSeconds,
-        2,
-      );
-      await this.state.storage.put("lastRun",result);
-      const rebuild = await rebuildWalletPositions(this.env.DB,result.completedWallets,this.env.BIRDEYE_API_KEY?{historicalPriceProvider:new BirdeyeHistoricalPriceClient({apiKey:this.env.BIRDEYE_API_KEY})}:{});
-      await this.state.storage.put("lastRebuild",rebuild);
-      // Refresh every active watchlist wallet so stale qualifications are revoked even when this cycle completed no new backfills.
-      const candidates = await refreshCandidateProfiles(this.env.DB);
-      await this.state.storage.put("lastCandidateRefresh",candidates);
-      const following = await rebalanceFollowingTraders(this.env.DB);
-      await this.state.storage.put("lastFollowingRebalance",following);
+      let corePipelineHealthy=true;
+      let backfillResult:{completedWallets:string[];[key:string]:unknown}={completedWallets:[]};
+      try{
+        const result=await runWatchlistBackfill(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,2);
+        backfillResult=result;
+        await this.state.storage.put("lastRun",result);
+        await this.state.storage.delete("lastBackfillError");
+        if(Array.isArray(result.errors)&&result.errors.length>0)corePipelineHealthy=false;
+      }catch(error){
+        corePipelineHealthy=false;
+        await this.state.storage.put("lastBackfillError",error instanceof Error?error.message:"Watchlist backfill failed");
+      }
+      try{
+        const rebuild=await rebuildWalletPositions(this.env.DB,backfillResult.completedWallets,this.env.BIRDEYE_API_KEY?{historicalPriceProvider:new BirdeyeHistoricalPriceClient({apiKey:this.env.BIRDEYE_API_KEY})}:{});
+        await this.state.storage.put("lastRebuild",rebuild);
+        await this.state.storage.delete("lastRebuildError");
+        if(rebuild.errors.length>0)corePipelineHealthy=false;
+      }catch(error){
+        corePipelineHealthy=false;
+        await this.state.storage.put("lastRebuildError",error instanceof Error?error.message:"Position rebuild failed");
+      }
+      // Refresh every active watchlist wallet even after upstream ingestion or rebuild errors.
+      let candidateRefreshSucceeded=false;
+      try{
+        const candidates=await refreshCandidateProfiles(this.env.DB);
+        await this.state.storage.put("lastCandidateRefresh",candidates);
+        await this.state.storage.delete("lastCandidateRefreshError");
+        candidateRefreshSucceeded=true;
+      }catch(error){
+        corePipelineHealthy=false;
+        await this.state.storage.put("lastCandidateRefreshError",error instanceof Error?error.message:"Candidate refresh failed");
+      }
+      if(candidateRefreshSucceeded){
+        try{
+          const following=await rebalanceFollowingTraders(this.env.DB);
+          await this.state.storage.put("lastFollowingRebalance",following);
+          await this.state.storage.delete("lastFollowingRebalanceError");
+        }catch(error){
+          corePipelineHealthy=false;
+          await this.state.storage.put("lastFollowingRebalanceError",error instanceof Error?error.message:"Following rebalance failed");
+        }
+      }else{
+        corePipelineHealthy=false;
+      }
       const mode=await this.env.DB.prepare("SELECT value,enabled FROM risk_configuration WHERE key='mode'").first<{value:string;enabled:number}>();
-      if(mode?.enabled===1&&mode.value==="paper"){
+      if(mode?.enabled===1&&mode.value==="paper"&&!corePipelineHealthy){
+        await this.state.storage.put("lastPaperSignalError","Core ingestion, rebuild, qualification, or following stage failed; paper signal processing was skipped");
+      }else if(mode?.enabled===1&&mode.value==="paper"){
         if(!this.env.JUPITER_API_KEY||!this.env.BIRDEYE_API_KEY){
           const missing=[!this.env.JUPITER_API_KEY?"JUPITER_API_KEY":"",!this.env.BIRDEYE_API_KEY?"BIRDEYE_API_KEY":""].filter(Boolean).join(", ");
           await this.state.storage.put("lastPaperSignalError",missing+" is required for quote pricing, token safety and event-time source equity");
