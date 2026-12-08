@@ -25,7 +25,7 @@ button,input{font:inherit}button{cursor:pointer}.shell{max-width:1440px;margin:a
     <div class="brand"><div class="mark">LW</div><div><h1>LONE WOLF</h1><small>SOLANA COPY-TRADING OPERATIONS</small></div></div>
     <div class="right"><span class="pill" id="modePill">MODE · OBSERVE</span><span class="pill"><b id="connection">CONNECTING</b></span><button class="button" id="refresh">Refresh</button></div>
   </header>
-  <div class="notice">OBSERVE-ONLY BUILD · No wallet signer, live order routing, or automatic profit transfers are enabled. Dashboard figures remain blank until verified data is ingested.</div>
+  <div class="notice">PAPER SIMULATION ONLY · No wallet signer or live order routing is available. Paper mode requires explicit configuration and an operator resume action; automatic profit transfers remain disabled.</div>
   <section class="grid">
     <div class="card"><div class="metric-label">Portfolio equity</div><div class="metric" id="equity">—</div><div class="metric-note">Awaiting wallet valuation feed</div></div>
     <div class="card"><div class="metric-label">Net P&amp;L · 24h</div><div class="metric" id="pnl">—</div><div class="metric-note">Realized and unrealized ledger data</div></div>
@@ -68,7 +68,7 @@ button,input{font:inherit}button{cursor:pointer}.shell{max-width:1440px;margin:a
   <section class="section">
     <div class="section-head"><h2>Paper execution readiness</h2><span id="paperReadyStatus">Checking blockers…</span></div>
     <div class="card">
-      <p id="paperReadinessSummary" style="font-size:12px;color:var(--muted)">Paper mode is not enabled. This panel reports what remains before unattended simulation can start.</p>
+      <p id="paperReadinessSummary" style="font-size:12px;color:var(--muted)">Paper mode requires explicit configuration, provider access, qualified traders, and an unpaused global stop. This panel reports readiness blockers.</p>
       <ul id="paperBlockers" style="font-size:12px;color:var(--muted);padding-left:20px"><li>Loading readiness checks…</li></ul>
     </div>
   </section>
@@ -85,7 +85,7 @@ button,input{font:inherit}button{cursor:pointer}.shell{max-width:1440px;margin:a
     <div class="card">
       <form id="settingsForm" class="actions" style="align-items:center">
         <select id="settingKey" style="flex:1;min-width:220px;background:#090f15;border:1px solid var(--line);color:var(--text);padding:10px;border-radius:8px">
-          <option value="mode">Operating mode (observe only)</option><option value="base_quote_mint">Base quote mint</option>
+          <option value="mode">Operating mode (observe / paper; live disabled)</option><option value="base_quote_mint">Base quote mint</option>
           <option value="max_active_traders">Maximum active traders</option><option value="minimum_completed_trades">Minimum completed trades (5D)</option>
           <option value="minimum_win_rate">Minimum win rate (0–1)</option><option value="minimum_profit_factor">Minimum profit factor</option><option value="minimum_net_profit_quote">Minimum net profit (base quote)</option><option value="paper_initial_capital_quote">Paper starting capital (base quote)</option><option value="paper_max_quote_age_ms">Paper max quote age (ms)</option><option value="paper_simulated_slippage_bps">Paper slippage (bps)</option><option value="paper_fee_bps">Paper fee (bps)</option><option value="paper_fixed_fee_quote">Paper fixed fee (base quote)</option><option value="paper_max_price_impact_fraction">Paper max price impact fraction</option><option value="paper_source_equity_max_checkpoint_age_seconds">Paper source equity checkpoint age (seconds)</option>
           <option value="maximum_drawdown_fraction">Maximum trader drawdown fraction</option><option value="max_daily_loss_quote">Maximum daily loss</option>
