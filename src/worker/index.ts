@@ -2,6 +2,7 @@ import { DASHBOARD_HTML } from "./dashboard.js";
 import { runWatchlistBackfill } from "./helius-service.js";
 import { LoneWolfEngine } from "./engine.js";
 import { rebuildWalletPositions } from "./rebuild-service.js";
+import { refreshCandidateProfiles } from "./candidate-service.js";
 import { validateRiskSetting } from "../risk/risk-settings.js";
 export { LoneWolfEngine };
 
@@ -95,8 +96,9 @@ export default {
       }
       if (request.method === "POST" && url.pathname === "/api/analytics/rebuild") {
         const result = await rebuildWalletPositions(env.DB);
-        await audit(env.DB, "operator", "POSITION_REBUILD", result);
-        return json({ ok: true, result });
+        const candidates = await refreshCandidateProfiles(env.DB);
+        await audit(env.DB, "operator", "POSITION_REBUILD", {result,candidates});
+        return json({ ok: true, result, candidates });
       }
       if (request.method === "GET" && url.pathname === "/api/engine/status") {
         const id = env.ENGINE.idFromName("primary");
@@ -159,7 +161,7 @@ export default {
         return json({ ok: true, message: "Wallet added to discovery queue." });
       }
       if (request.method === "GET" && url.pathname === "/api/traders") {
-        const result = await env.DB.prepare("SELECT address,status,score,rolling_net_pnl,win_rate,completed_trades,consecutive_losses,disqualification_reason,updated_at FROM trader_profiles ORDER BY CASE status WHEN 'following' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END, score DESC LIMIT 200").all();
+        const result = await env.DB.prepare("SELECT address,status,score,rolling_net_pnl,win_rate,completed_trades,consecutive_losses,disqualification_reason,qualification_status,qualification_reason,quote_mint,updated_at FROM trader_profiles ORDER BY CASE status WHEN 'following' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END, score DESC LIMIT 200").all();
         return json({ items: result.results ?? [] });
       }
       if (request.method === "GET" && url.pathname === "/api/positions") {
