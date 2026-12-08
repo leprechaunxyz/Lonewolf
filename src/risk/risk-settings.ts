@@ -11,15 +11,15 @@ export type RiskSettingKey =
   | "minimum_trade_sample" | "require_verified_tokens" | "minimum_token_organic_score"
   | "minimum_token_liquidity_usd" | "paper_max_quote_age_ms" | "paper_simulated_slippage_bps" | "paper_fee_bps" | "paper_fixed_fee_quote" | "paper_max_price_impact_fraction" | "paper_source_equity_max_checkpoint_age_seconds" | "require_mint_authority_disabled"
   | "require_freeze_authority_disabled" | "maximum_top_holders_percentage"
-  | "reject_provider_suspicious_flag";
+  | "reject_provider_suspicious_flag" | "reject_transfer_fee_enabled" | "reject_mutable_metadata";
 
 type BooleanRiskSettingKey = "require_verified_tokens" | "require_mint_authority_disabled" |
-  "require_freeze_authority_disabled" | "reject_provider_suspicious_flag";
+  "require_freeze_authority_disabled" | "reject_provider_suspicious_flag" | "reject_transfer_fee_enabled" | "reject_mutable_metadata";
 type NumericRiskSettingKey = Exclude<RiskSettingKey, "mode" | "base_quote_mint" | BooleanRiskSettingKey>;
 
 const booleanKeys = new Set<BooleanRiskSettingKey>([
   "require_verified_tokens", "require_mint_authority_disabled",
-  "require_freeze_authority_disabled", "reject_provider_suspicious_flag"
+  "require_freeze_authority_disabled", "reject_provider_suspicious_flag", "reject_transfer_fee_enabled", "reject_mutable_metadata"
 ]);
 
 const numericRules: Record<NumericRiskSettingKey, {min:number;max?:number;integer?:boolean}> = {
@@ -120,5 +120,7 @@ export const RISK_SETTING_DESCRIPTIONS:Record<RiskSettingKey,string>={
   require_mint_authority_disabled:"Require mint authority to be disabled.",
   require_freeze_authority_disabled:"Require freeze authority to be disabled.",
   maximum_top_holders_percentage:"Maximum percentage held by top holders.",
-  reject_provider_suspicious_flag:"Reject tokens flagged as suspicious by the provider."
+  reject_provider_suspicious_flag:"Reject tokens flagged as suspicious by the provider.",
+  reject_transfer_fee_enabled:"Reject tokens with an enabled or unknown Token-2022 transfer fee when Birdeye reports it.",
+  reject_mutable_metadata:"Reject tokens with mutable or unknown metadata when Birdeye reports it."
 };
