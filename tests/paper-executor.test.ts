@@ -63,4 +63,20 @@ describe("PaperExecutor", () => {
     expect(bFinal.realizedPnlQuote).toBe(10);
     expect(paper.snapshot().positions[0]?.quantity).toBe(0);
   });
+
+  it("rejects fees above gross buy notional before changing cash or inventory",()=>{
+    const paper=new PaperExecutor({USDC:100});
+    expect(()=>paper.execute({...base,idempotencyKey:"fee-heavy-buy",feeQuote:25})).toThrow(/fees exceed gross proceeds or notional/);
+    expect(paper.snapshot().cashByMint.USDC).toBe(100);
+    expect(paper.snapshot().positions).toHaveLength(0);
+  });
+
+  it("rejects invalid sides, identical mints and arithmetic overflow",()=>{
+    const paper=new PaperExecutor({USDC:100});
+    expect(()=>paper.execute({...base,side:"swap" as "buy"})).toThrow(/side must be buy or sell/);
+    expect(()=>paper.execute({...base,tokenMint:"USDC"})).toThrow(/Distinct order identity/);
+    expect(()=>paper.execute({...base,idempotencyKey:"overflow",tokenQuantity:Number.MAX_VALUE,referencePriceQuote:2,feeQuote:0,simulatedSlippageBps:0})).toThrow(/finite and positive/);
+    expect(paper.snapshot().cashByMint.USDC).toBe(100);
+    expect(paper.snapshot().fills).toHaveLength(0);
+  });
 });
