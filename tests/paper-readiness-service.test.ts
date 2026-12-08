@@ -18,7 +18,7 @@ function database(rows:any[]=settings,counts:{activeWallets:number;qualifiedFoll
 const completePaperSettings=[
  ...settings,
  {key:"mode",value:"paper",enabled:1},
- {key:"base_quote_mint",value:"EPjFWdd5AufqSSqeM2q8s8RkZ9q7p3JwQb9z9v8w6Z",enabled:1},
+ {key:"base_quote_mint",value:"So11111111111111111111111111111111111111112",enabled:1},
  {key:"paper_initial_capital_quote",value:"100",enabled:1},
  {key:"paper_max_quote_age_ms",value:"5000",enabled:1},
  {key:"paper_max_signal_age_seconds",value:"900",enabled:1},
