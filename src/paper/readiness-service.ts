@@ -1,12 +1,12 @@
 import type {D1QueryBinding} from "../worker/helius-service.js";
 interface SettingRow {key:string;value:string;enabled:number}
 interface CountRow {count:number}
-export interface PaperReadinessEnvironment {heliusApiKeyConfigured:boolean;jupiterApiKeyConfigured:boolean;birdeyeApiKeyConfigured:boolean;engineActive:boolean}
+export interface PaperReadinessEnvironment {heliusApiKeyConfigured:boolean;jupiterApiKeyConfigured:boolean;birdeyeApiKeyConfigured:boolean;engineActive:boolean;enginePipelineHealthy?:boolean}
 export interface PaperReadinessReport {
  ready:boolean;
  blockers:string[];
  missingSettings:string[];
- counts:{activeWallets:number;qualifiedFollowedTraders:number;completeRiskStates:number};
+ counts:{activeWallets:number;qualifiedFollowedTraders:number;completeRiskStates:number;sourceDataReadyFollowed:number};
  mode:string;
  engineActive:boolean;
 }
@@ -14,11 +14,11 @@ export interface PaperReadinessReport {
 export async function evaluatePaperReadiness(
  db:D1QueryBinding,environment:PaperReadinessEnvironment
 ):Promise<PaperReadinessReport>{
- const [settingsResult,wallets,followed,riskStates,baseline,fills]=await Promise.all([
+ const [settingsResult,wallets,followed,riskStates,sourceReady,baseline,fills]=await Promise.all([
   db.prepare("SELECT key,value,enabled FROM risk_configuration").all<SettingRow>(),
   db.prepare("SELECT COUNT(*) AS count FROM wallet_watchlist WHERE status='active'").first<CountRow>(),
   db.prepare("SELECT COUNT(*) AS count FROM trader_profiles WHERE status='following' AND qualification_status='qualified'").first<CountRow>(),
-  db.prepare("SELECT COUNT(*) AS count FROM trader_profiles p JOIN trader_base_quote_risk_state r ON r.wallet_address=p.address AND r.base_quote_mint=p.quote_mint WHERE p.status='following' AND p.qualification_status='qualified' AND r.history_complete=1 AND r.disqualified=0").first<CountRow>(),
+  db.prepare("SELECT COUNT(*) AS count FROM trader_profiles p JOIN trader_base_quote_risk_state r ON r.wallet_address=p.address AND r.base_quote_mint=p.quote_mint JOIN trader_base_quote_performance perf ON perf.wallet_address=p.address AND perf.base_quote_mint=p.quote_mint WHERE p.status='following' AND p.qualification_status='qualified' AND r.history_complete=1 AND r.disqualified=0 AND perf.valuation_complete=1 AND perf.window_end-perf.window_start=432000 AND perf.window_end BETWEEN CAST(strftime('%s','now') AS INTEGER)-900 AND CAST(strftime('%s','now') AS INTEGER)+60 AND EXISTS(SELECT 1 FROM ingestion_checkpoints c WHERE c.wallet_address=p.address AND c.provider='helius' AND c.completed=1 AND c.window_end=(SELECT MAX(c2.window_end) FROM ingestion_checkpoints c2 WHERE c2.wallet_address=p.address AND c2.provider='helius') AND c.window_end BETWEEN CAST(strftime('%s','now') AS INTEGER)-900 AND CAST(strftime('%s','now') AS INTEGER)+60)").first<CountRow>(),
   db.prepare("SELECT quote_mint,initial_capital_quote FROM paper_runtime_baseline WHERE singleton_id=1").first<{quote_mint:string;initial_capital_quote:number}>(),
   db.prepare("SELECT COUNT(*) AS count FROM paper_fills").first<CountRow>()
  ]);
@@ -26,9 +26,10 @@ export async function evaluatePaperReadiness(
  const required=["base_quote_mint","paper_initial_capital_quote","paper_max_quote_age_ms","paper_max_signal_age_seconds","paper_simulated_slippage_bps","paper_fee_bps","paper_fixed_fee_quote","paper_max_price_impact_fraction","paper_source_equity_max_checkpoint_age_seconds","max_daily_loss_quote","max_portfolio_drawdown_fraction","max_total_open_exposure_quote","max_token_exposure_quote","max_trader_exposure_quote","max_position_exposure_quote","minimum_operating_reserve_quote","require_verified_tokens","minimum_token_organic_score","minimum_token_liquidity_usd","require_mint_authority_disabled","require_freeze_authority_disabled","maximum_top_holders_percentage","reject_provider_suspicious_flag","reject_transfer_fee_enabled","reject_mutable_metadata"];
  const missingSettings=required.filter(key=>!settings.has(key)||settings.get(key)?.enabled!==1);
  const mode=settings.get("mode")?.value??"observe";
- const counts={activeWallets:wallets?.count??0,qualifiedFollowedTraders:followed?.count??0,completeRiskStates:riskStates?.count??0};
+ const counts={activeWallets:wallets?.count??0,qualifiedFollowedTraders:followed?.count??0,completeRiskStates:riskStates?.count??0,sourceDataReadyFollowed:sourceReady?.count??0};
  const blockers:string[]=[];
  if(!environment.engineActive)blockers.push("background_engine_not_active");
+ if(environment.enginePipelineHealthy===false)blockers.push("engine_pipeline_has_recent_errors");
  if(mode!=="paper")blockers.push("paper_mode_not_enabled");
  if(missingSettings.length)blockers.push("paper_execution_configuration_incomplete");
  if(!environment.heliusApiKeyConfigured)blockers.push("helius_api_key_missing");
@@ -38,6 +39,7 @@ export async function evaluatePaperReadiness(
  if(counts.qualifiedFollowedTraders===0)blockers.push("no_qualified_followed_traders");
  if(counts.completeRiskStates===0)blockers.push("no_complete_lifetime_risk_states");
  if(counts.qualifiedFollowedTraders>counts.completeRiskStates)blockers.push("qualified_followers_with_incomplete_risk_state");
+ if(counts.qualifiedFollowedTraders>counts.sourceDataReadyFollowed)blockers.push("qualified_followers_with_stale_or_incomplete_source_data");
  const configuredQuote=settings.get("base_quote_mint")?.value,configuredCapital=Number(settings.get("paper_initial_capital_quote")?.value);
  if(mode==="paper"&&!baseline&&(fills?.count??0)===0)blockers.push("paper_runtime_baseline_not_initialized");
  if((fills?.count??0)>0&&!baseline)blockers.push("paper_runtime_baseline_missing_after_fills");
