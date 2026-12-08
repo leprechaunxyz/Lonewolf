@@ -51,7 +51,7 @@ describe("program wallet discovery service",()=>{
    const {db,evidence}=makeDb();
    const first=await runProgramWalletDiscovery(db,"helius-key",1796750000,1,2000);
    expect(first.complete).toBe(false);
-   const second=await runProgramWalletDiscovery(db,"helius-key",1796750000,1,2000);
+   const second=await runProgramWalletDiscovery(db,"helius-key",1796753600,1,2000);
    expect(second.complete).toBe(true);
    expect(second.newEvidence).toBe(0);
    expect(evidence.size).toBe(3);
