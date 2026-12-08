@@ -15,7 +15,7 @@ function dbFor(events:WalletActivityEvent[],walletIntegrityReason?:string){
   const stmt={
    bind(...args:unknown[]){values=args;return stmt;},
    async all(){return sql.includes("SELECT payload_json")?{results:events.map(e=>({payload_json:JSON.stringify(e)}))}:sql.includes("wallet_watchlist")?{results:[{wallet_address:"wallet"}]}:{results:[]};},
-   async first(){return walletIntegrityReason?{reason:walletIntegrityReason}:null;},
+   async first(){if(sql.includes("wallet_history_integrity"))return walletIntegrityReason?{reason:walletIntegrityReason}:null;if(sql.includes("trader_risk_state"))return null;return null;},
    async run(){calls.push({sql,values});return {meta:{changes:1}};}
   };
   return stmt;
@@ -58,5 +58,22 @@ describe("rebuildWalletPositions",()=>{
   expect(result.positionsWritten).toBe(0);
   expect(result.incompleteTokens).toBe(1);
   expect(calls.some(c=>c.sql.includes("INSERT INTO position_integrity")&&c.values[1]==="*")).toBe(true);
+ });
+
+ it("persists lifetime realized-PnL high-water and giveback disqualification",async()=>{
+  const events=[
+   event("a-buy","TOKEN-A","buy",1,10,100),
+   event("a-sell","TOKEN-A","sell",2,10,150),
+   event("b-buy","TOKEN-B","buy",3,10,100),
+   event("b-sell","TOKEN-B","sell",4,10,75)
+  ];
+  const {db,calls}=dbFor(events);
+  await rebuildWalletPositions(db);
+  const risk=calls.find(c=>c.sql.includes("INSERT INTO trader_risk_state"));
+  expect(risk?.values[2]).toBe(21);
+  expect(risk?.values[3]).toBe(48);
+  expect(risk?.values[5]).toBe(1);
+  expect(risk?.values[6]).toBe(1);
+  expect(risk?.values[7]).toContain("profit_protection_giveback");
  });
 });
