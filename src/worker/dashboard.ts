@@ -102,7 +102,7 @@ button,input{font:inherit}button{cursor:pointer}.shell{max-width:1440px;margin:a
           <option value="require_mint_authority_disabled">Require mint authority disabled (true/false)</option>
           <option value="require_freeze_authority_disabled">Require freeze authority disabled (true/false)</option>
           <option value="maximum_top_holders_percentage">Maximum top holders percentage</option>
-          <option value="reject_provider_suspicious_flag">Reject provider suspicious flag (true/false)</option>
+          <option value="reject_provider_suspicious_flag">Reject provider suspicious flag (true/false)</option><option value="reject_transfer_fee_enabled">Reject transfer-fee tokens (true/false)</option><option value="reject_mutable_metadata">Reject mutable metadata (true/false)</option>
         </select>
         <input id="settingValue" required placeholder="Enter value" style="flex:1;min-width:150px;background:#090f15;border:1px solid var(--line);color:var(--text);padding:10px;border-radius:8px">
         <button class="button safe" type="submit">Save setting</button>
