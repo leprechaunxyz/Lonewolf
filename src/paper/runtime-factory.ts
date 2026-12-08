@@ -13,7 +13,8 @@ export interface PaperRuntimeContext {runtime:PaperRuntime;configuration:PaperRu
 export async function createPaperRuntimeContext(db:PaperD1Database,jupiterApiKey?:string,birdeyeApiKey?:string):Promise<PaperRuntimeContext>{
  const mode=await db.prepare("SELECT value,enabled FROM risk_configuration WHERE key='mode'").first<ModeRow>();
  if(!mode||mode.enabled!==1||mode.value!=="paper")throw new Error("Paper runtime initialization requires the explicit paper operating mode");
- if(!birdeyeApiKey?.trim())throw new Error("BIRDEYE_API_KEY is required for paper token safety");
+ if(!jupiterApiKey?.trim())throw new Error("JUPITER_API_KEY is required for paper quote pricing and token metadata");
+ if(!birdeyeApiKey?.trim())throw new Error("BIRDEYE_API_KEY is required for paper token safety and event-time source equity");
  const configuration=await loadPaperRuntimeConfiguration(db);
  await ensurePaperRuntimeBaseline(db,{quoteMint:configuration.quoteMint,initialCapitalQuote:configuration.initialCash[configuration.quoteMint]!});
  const runtime=await restorePaperRuntime(db,configuration.initialCash);
