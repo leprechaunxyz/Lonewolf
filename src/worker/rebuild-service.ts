@@ -21,7 +21,9 @@ interface RebuildPositionResult {
  */
 export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildPositionResult>{
  const rows=(await db.prepare("SELECT payload_json FROM ingestion_events WHERE provider='helius' ORDER BY slot,event_index").all<EventRow>()).results??[];
+ const watched=(await db.prepare("SELECT wallet_address FROM wallet_watchlist WHERE status='active'").all<{wallet_address:string}>()).results??[];
  const byWallet=new Map<string,WalletActivityEvent[]>();
+ for(const row of watched)byWallet.set(row.wallet_address,[]);
  for(const row of rows){
   try{
    const event=JSON.parse(row.payload_json) as WalletActivityEvent;
