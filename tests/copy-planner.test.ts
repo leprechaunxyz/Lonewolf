@@ -6,7 +6,7 @@ describe("copy planner", () => {
     const plan = planCopyBuy({
       sourceTradeNotionalQuote: 100, sourcePortfolioEquityQuote: 1000,
       ourPortfolioEquityQuote: 500, executionPriceQuotePerToken: 2,
-      maxAllowedNotionalQuote: 500, traderDisqualified: false, portfolioAllowsNewExposure: true
+      maxAllowedNotionalQuote: 500, traderDisqualified: false, portfolioAllowsNewExposure: true, tokenSafetyApproved: true
     });
     expect(plan).toEqual({
       action: "buy", requestedNotionalQuote: 50, allowedNotionalQuote: 50,
@@ -18,7 +18,7 @@ describe("copy planner", () => {
     const plan = planCopyBuy({
       sourceTradeNotionalQuote: 100, sourcePortfolioEquityQuote: 1000,
       ourPortfolioEquityQuote: 500, executionPriceQuotePerToken: 2,
-      maxAllowedNotionalQuote: 20, traderDisqualified: false, portfolioAllowsNewExposure: true
+      maxAllowedNotionalQuote: 20, traderDisqualified: false, portfolioAllowsNewExposure: true, tokenSafetyApproved: true
     });
     expect(plan.action).toBe("buy");
     if (plan.action === "buy") {
@@ -32,9 +32,19 @@ describe("copy planner", () => {
     const plan = planCopyBuy({
       sourceTradeNotionalQuote: 100, sourcePortfolioEquityQuote: 1000,
       ourPortfolioEquityQuote: 500, executionPriceQuotePerToken: 2,
-      maxAllowedNotionalQuote: 50, traderDisqualified: true, portfolioAllowsNewExposure: true
+      maxAllowedNotionalQuote: 50, traderDisqualified: true, portfolioAllowsNewExposure: true, tokenSafetyApproved: true
     });
     expect(plan).toEqual({ action: "skip", reason: "trader_disqualified" });
+  });
+
+  it("blocks buys when token safety policy rejects the mint", () => {
+    const plan = planCopyBuy({
+      sourceTradeNotionalQuote: 100, sourcePortfolioEquityQuote: 1000,
+      ourPortfolioEquityQuote: 500, executionPriceQuotePerToken: 2,
+      maxAllowedNotionalQuote: 50, traderDisqualified: false,
+      portfolioAllowsNewExposure: true, tokenSafetyApproved: false
+    });
+    expect(plan).toEqual({ action: "skip", reason: "token_safety_blocked" });
   });
 
   it("mirrors partial sells as the same fraction of our position", () => {
