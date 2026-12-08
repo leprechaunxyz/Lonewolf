@@ -78,7 +78,8 @@ export class LoneWolfEngine {
       await this.state.storage.put("lastRun",result);
       const rebuild = await rebuildWalletPositions(this.env.DB,result.completedWallets,this.env.BIRDEYE_API_KEY?{historicalPriceProvider:new BirdeyeHistoricalPriceClient({apiKey:this.env.BIRDEYE_API_KEY})}:{});
       await this.state.storage.put("lastRebuild",rebuild);
-      const candidates = await refreshCandidateProfiles(this.env.DB,result.completedWallets);
+      // Refresh every active watchlist wallet so stale qualifications are revoked even when this cycle completed no new backfills.
+      const candidates = await refreshCandidateProfiles(this.env.DB);
       await this.state.storage.put("lastCandidateRefresh",candidates);
       const following = await rebalanceFollowingTraders(this.env.DB);
       await this.state.storage.put("lastFollowingRebalance",following);
