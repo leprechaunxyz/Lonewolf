@@ -20,7 +20,7 @@ interface RebuildPositionResult {
  * oversells are marked incomplete and excluded from trusted positions/PnL.
  */
 export async function rebuildWalletPositions(db:D1QueryBinding,walletAddresses?:string[]):Promise<RebuildPositionResult>{
- const watched=walletAddresses?.length
+ const watched=walletAddresses !== undefined
   ? [...new Set(walletAddresses)].map(wallet_address=>({wallet_address}))
   : (await db.prepare("SELECT wallet_address FROM wallet_watchlist WHERE status='active'").all<{wallet_address:string}>()).results??[];
  const targets=watched.map(row=>row.wallet_address);
