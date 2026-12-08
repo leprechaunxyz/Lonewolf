@@ -39,7 +39,7 @@ describe("operator API authentication boundary",()=>{
   const body=await response.text();
   expect(response.status).toBe(200);
   expect(body).not.toContain("secret-value");
-  expect(body).toContain("\\\"adminTokenConfigured\\\":true");
+  expect(body).toContain('"adminTokenConfigured":true');
  });
 });
 
