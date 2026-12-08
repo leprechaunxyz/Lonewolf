@@ -11,6 +11,7 @@ export async function buildPaperRiskSnapshot(
  runtime:PaperRuntime,db:PaperD1Database,provider:JupiterPaperQuoteProvider,
  request:PaperRiskSnapshotRequest,nowMs=Date.now()
 ):Promise<PaperRiskSnapshotResult>{
+ if(runtime.poisoned)throw new Error("Paper runtime is halted; risk snapshot is unavailable until durable replay succeeds");
  if(!request.traderAddress.trim()||!request.tokenMint.trim()||!request.quoteMint.trim())throw new Error("Risk snapshot identity fields are required");
  if(!Number.isSafeInteger(request.maxQuoteAgeMs)||request.maxQuoteAgeMs<=0)throw new RangeError("maxQuoteAgeMs must be a positive integer");
  if(!Number.isFinite(nowMs)||nowMs<=0)throw new RangeError("nowMs must be a positive timestamp");
@@ -20,6 +21,7 @@ export async function buildPaperRiskSnapshot(
  const positions=portfolio.positions.filter(position=>position.quantity>1e-12);
  if(positions.some(position=>position.quoteMint!==request.quoteMint))throw new Error("Paper portfolio contains positions outside the configured base quote");
  const records=await runtime.store.listFilledOrderRequests();
+ if(records.length!==portfolio.fills.length)throw new Error("Durable paper fill count does not match the in-memory simulator");
  const perTrader=new Map<string,PositionState>();
  for(const record of records)applyReplayRecord(perTrader,record,request.quoteMint);
  const aggregateByToken=new Map<string,number>();
@@ -38,6 +40,8 @@ export async function buildPaperRiskSnapshot(
   if(quantity<=1e-12)continue;
   const quote=await provider.getReferencePrice({side:"sell",tokenMint,quoteMint:request.quoteMint,amount:quantity});
   const age=quote.receivedAt-quote.quoteTimestamp;
+  if(quote.side!=="sell"||quote.tokenMint!==tokenMint||quote.quoteMint!==request.quoteMint)throw new Error("Paper mark quote identity mismatch");
+  if(quote.receivedAt>nowMs+1000)throw new Error("Paper mark quote is from the future");
   if(!Number.isFinite(quote.referencePriceQuotePerToken)||quote.referencePriceQuotePerToken<=0||quote.priceImpactFraction===null)throw new Error("Paper position mark quote is incomplete");
   if(age<0||age>request.maxQuoteAgeMs)throw new Error("Paper position mark quote is stale");
   markPrices[tokenMint]=quote.referencePriceQuotePerToken;
