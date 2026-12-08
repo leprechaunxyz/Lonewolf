@@ -58,7 +58,7 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(mocks.discovery).toHaveBeenCalledWith(expect.anything(),"helius",expect.any(Number),1,2000);
   expect(mocks.backfill).toHaveBeenCalledOnce();
   expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),["wallet"],expect.objectContaining({historicalPriceProvider:expect.anything()}));
-  expect(mocks.candidates).toHaveBeenCalledWith(expect.anything(),["wallet"]);
+  expect(mocks.candidates).toHaveBeenCalledWith(expect.anything());
   expect(mocks.following).toHaveBeenCalledOnce();
   expect(mocks.createContext).not.toHaveBeenCalled();
   expect(values.get("lastError")).toBeUndefined();
@@ -68,6 +68,14 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(alarms[0]).toBeGreaterThan(Date.now()+14*60_000);
  });
 
+ it("refreshes every watched trader even when no backfill completed",async()=>{
+  mocks.backfill.mockResolvedValue({completedWallets:[],walletsScanned:1,errors:[{walletAddress:"wallet",error:"provider timeout"}]});
+  const {engine}=harness("observe");
+  await engine.alarm();
+  expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),[],expect.anything());
+  expect(mocks.candidates).toHaveBeenCalledWith(expect.anything());
+  expect(mocks.following).toHaveBeenCalledOnce();
+ });
  it("throttles completed discovery scans to one per six hours",async()=>{
   const {engine}=harness("observe");
   await engine.alarm();
