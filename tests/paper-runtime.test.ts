@@ -47,4 +47,22 @@ describe("persistent paper runtime",()=>{
   expect(runtime.poisoned).toBe(true);
   await expect(executePersistentPaperOrder(runtime,"trader",{...request,idempotencyKey:"paper-2"})).rejects.toThrow("halted");
  });
+
+ it("replays a fill already persisted by another runtime before returning an idempotent result",async()=>{
+  const expected=new PaperExecutor({USDC:100}).execute(request);
+  const record={request,fill:{idempotency_key:expected.idempotencyKey,token_quantity:expected.tokenQuantity,execution_price_quote:expected.executionPriceQuote,notional_quote:expected.notionalQuote,fee_quote:expected.feeQuote,realized_pnl_quote:expected.realizedPnlQuote,filled_at:expected.filledAt}};
+  const store={
+   createOrder:vi.fn().mockResolvedValue({status:"filled"}),
+   listFilledOrderRequests:vi.fn().mockResolvedValue([record]),
+   rejectOrphanedPlannedOrders:vi.fn().mockResolvedValue(0),
+   recordFill:vi.fn(),
+   rejectOrder:vi.fn()
+  } as unknown as D1PaperStore;
+  const runtime:PaperRuntime={executor:new PaperExecutor({USDC:100}),store,initialCash:{USDC:100},restoredFills:0,cancelledOrphanedOrders:0,poisoned:false};
+  const fill=await executePersistentPaperOrder(runtime,"trader",request);
+  expect(fill.idempotencyKey).toBe(request.idempotencyKey);
+  expect(runtime.executor.snapshot().fills).toHaveLength(1);
+  expect(runtime.executor.snapshot().cashByMint.USDC).toBeCloseTo(93.888);
+  expect(store.listFilledOrderRequests).toHaveBeenCalledOnce();
+ });
 });
