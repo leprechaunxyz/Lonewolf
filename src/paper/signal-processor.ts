@@ -47,6 +47,9 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    const fillExists=await db.prepare("SELECT idempotency_key FROM paper_fills WHERE idempotency_key LIKE ? LIMIT 1")
     .bind("paper:"+row.event_id+":attempt:%").first<{idempotency_key:string}>();
    if(fillExists){await saveStatus(db,row.event_id,priorAttempt?.attempts??1,"filled","durable_fill_recovered");await markProcessed(db,row.event_id);result.filled++;continue;}
+   const terminalOrder=await db.prepare("SELECT status,rejection_reason FROM paper_orders WHERE idempotency_key LIKE ? AND status IN ('rejected','cancelled') ORDER BY created_at DESC LIMIT 1")
+    .bind("paper:"+row.event_id+":attempt:%").first<{status:string;rejection_reason:string|null}>();
+   if(terminalOrder){await skip(db,row.event_id,attempts+1,"prior_paper_order_"+terminalOrder.status+":"+(terminalOrder.rejection_reason??"unfilled_order_reconciled"));result.skipped++;continue;}
    const attempt=attempts+1;
    const event=decodeEvent(row);
    if(event.blockTime<baseline.started_at){await skip(db,row.event_id,attempt,"source_event_predates_paper_runtime_baseline");result.skipped++;continue;}
