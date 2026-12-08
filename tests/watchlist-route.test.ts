@@ -6,7 +6,7 @@ function environment(options:{walletExists?:boolean}={}){
  const db={prepare:(sql:string)=>{
   const statement:any={
    bind(){return statement;},
-   async first(){return sql.includes("FROM wallet_watchlist")&&options.walletExists!==false?{wallet_address:"wallet111111111111111111111111111111111111"}:null;},
+   async first(){return sql.includes("FROM wallet_watchlist")&&options.walletExists!==false?{wallet_address:"So11111111111111111111111111111111111111112"}:null;},
    async all(){return {results:[]};},
    async run(){writes.push(sql);return {meta:{changes:1}};}
   };
@@ -16,7 +16,7 @@ function environment(options:{walletExists?:boolean}={}){
  const env={DB:db,ADMIN_TOKEN:"test-admin-token",ENGINE:{idFromName:vi.fn(()=> "primary"),get:vi.fn(()=>({fetch:engineFetch}))}};
  return {env,writes,engineFetch};
 }
-const wallet="wallet111111111111111111111111111111111111";
+const wallet="So11111111111111111111111111111111111111112";
 async function call(env:any,body:unknown){
  return worker.fetch(new Request("https://lonewolf/api/watchlist",{method:"PATCH",headers:{authorization:"Bearer test-admin-token","content-type":"application/json"},body:JSON.stringify(body)}),env as any);
 }
