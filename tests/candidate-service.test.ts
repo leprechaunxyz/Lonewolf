@@ -11,13 +11,13 @@ const settings=[
  ["minimum_win_rate","0.6"],["minimum_profit_factor","1.2"],["maximum_drawdown_fraction","0.3"]
 ].map(([key,value])=>({key,value}));
 
-function makeDb(configured=true){
+function makeDb(configured=true,riskState:any={history_complete:1,disqualified:0,disqualification_reasons:"[]"}){
  const writes:Array<{sql:string;values:unknown[]}>=[],performance={wallet_address:"wallet",quote_mint:quote,window_start:1_700_000_000,window_end:1_700_500_000,completed_trades:10,wins:7,losses:3,win_rate:0.7,gross_pnl_quote:15,net_pnl_quote:12,fees_quote:3,profit_factor:2,max_drawdown_quote:2,max_drawdown_fraction:0.1,consecutive_losses:0,average_return_fraction:0.15};
  const db={prepare:(sql:string)=>{
   let values:unknown[]=[];const stmt={
    bind(...args:unknown[]){values=args;return stmt;},
    async all(){if(sql.includes("wallet_watchlist"))return {results:[{wallet_address:"wallet"}]};if(sql.includes("risk_configuration"))return {results:configured?settings:[]};return {results:[]};},
-   async first(){return configured?performance:null;},
+   async first(){if(sql.includes("trader_risk_state"))return riskState;return configured?performance:null;},
    async run(){writes.push({sql,values});return {meta:{changes:1}};}
   };return stmt;
  }} as unknown as D1QueryBinding;
@@ -38,5 +38,19 @@ describe("refreshCandidateProfiles",()=>{
   const update=writes.find(w=>w.sql.includes("qualification_status=?"));
   expect(update?.values[5]).toBe("qualified");
   expect(update?.values[7]).toBe(quote);
+ });
+
+ it("does not qualify a trader when lifetime risk history is incomplete",async()=>{
+  const {db,writes}=makeDb(true,{history_complete:0,disqualified:0,disqualification_reasons:"[]"});
+  const result=await refreshCandidateProfiles(db);
+  expect(result.unscored).toBe(1);
+  expect(writes.some(w=>w.sql.includes("trader_risk_history_incomplete"))).toBe(true);
+ });
+ it("permanently disqualifies a trader when the lifetime risk state triggers",async()=>{
+  const {db,writes}=makeDb(true,{history_complete:1,disqualified:1,disqualification_reasons:'["profit_protection_giveback"]'});
+  const result=await refreshCandidateProfiles(db);
+  expect(result.unqualified).toBe(1);
+  const update=writes.find(w=>w.sql.includes("status='disqualified'"));
+  expect(update?.values[0]).toBe("profit_protection_giveback");
  });
 });
