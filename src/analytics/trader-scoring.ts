@@ -49,8 +49,6 @@ export function scoreTraderCandidate(
   if(performance.feesQuote<0)throw new RangeError("Performance feesQuote must be non-negative");
   if(performance.maxDrawdownQuote<0)throw new RangeError("Performance maxDrawdownQuote must be non-negative");
   if(performance.netPnlQuote>performance.grossPnlQuote+1e-9*Math.max(1,Math.abs(performance.grossPnlQuote)))throw new RangeError("Performance netPnlQuote cannot exceed grossPnlQuote");
-  const expectedNetPnl=performance.grossPnlQuote-performance.feesQuote;
-  if(Math.abs(performance.netPnlQuote-expectedNetPnl)>1e-8*Math.max(1,Math.abs(performance.netPnlQuote),Math.abs(expectedNetPnl)))throw new RangeError("Performance netPnlQuote does not reconcile with grossPnlQuote and feesQuote");
   if(Math.abs(performance.netPnlQuote-(performance.grossPnlQuote-performance.feesQuote))>1e-8*Math.max(1,Math.abs(performance.netPnlQuote),Math.abs(performance.grossPnlQuote),performance.feesQuote))throw new RangeError("Performance net PnL does not reconcile with gross PnL and fees");
   if(performance.winRate<0||performance.winRate>1)throw new RangeError("Performance winRate must be between 0 and 1");
   if(performance.maxDrawdownFraction<0)throw new RangeError("Performance maxDrawdownFraction must be non-negative");
@@ -60,7 +58,7 @@ export function scoreTraderCandidate(
   if(Math.abs(performance.winRate-expectedWinRate)>1e-9)throw new RangeError("Performance winRate does not reconcile with wins and completedTrades");
   if(performance.wins+performance.losses>performance.completedTrades||performance.consecutiveLosses>performance.losses)throw new RangeError("Performance win/loss counts are inconsistent");
   if(performance.profitFactor!==null&&(!Number.isFinite(performance.profitFactor)||performance.profitFactor<0))throw new RangeError("Performance profitFactor must be null or finite and non-negative");
-  if((performance.losses===0&&performance.wins>0&&performance.profitFactor!==null)||(performance.losses>0&&performance.profitFactor===null)||(performance.wins===0&&performance.losses===0&&performance.profitFactor!==0))throw new RangeError("Performance profitFactor does not reconcile with win/loss counts");
+  if((performance.losses===0&&performance.wins>0&&performance.profitFactor!==null)||(performance.wins===0&&performance.profitFactor!==0)||(performance.wins>0&&performance.losses>0&&(performance.profitFactor===null||performance.profitFactor<=0)))throw new RangeError("Performance profitFactor does not reconcile with win/loss counts");
 
   const components = {
     return: clamp(performance.averageReturnFraction / targets.targetReturnFraction),
