@@ -34,6 +34,8 @@ export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildP
  for(const [wallet,events] of byWallet){
   try{
    const incomplete=new Map<string,string>();
+   const walletIntegrity=await db.prepare("SELECT reason FROM wallet_history_integrity WHERE wallet_address=? AND status='incomplete'").bind(wallet).first<{reason:string}>();
+   if(walletIntegrity)incomplete.set("*",walletIntegrity.reason);
    for(const event of events){
     if(event.classification!=="swap_trade"){
      for(const mint of event.affectedMints??[]) incomplete.set(mint,"non_swap_activity:"+event.classification);
@@ -46,7 +48,7 @@ export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildP
    const completedByQuote=new Map<string,Array<CompletedTrade & {tokenMint:string}>>();
    for(const event of events){
     if(event.classification!=="swap_trade"||!event.tokenMint)continue;
-    if(incomplete.has(event.tokenMint))continue;
+    if(incomplete.has("*")||incomplete.has(event.tokenMint))continue;
     const before=ledger.snapshot().realizedPnlQuote;
     try{
      const status=ledger.apply(event);
@@ -81,8 +83,8 @@ export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildP
     }
    }
    const snapshot=ledger.snapshot();
-   const positions=snapshot.positions.filter(position=>position.quantity>0&&!incomplete.has(position.tokenMint));
-   const cleanTrades=tradeRows.filter(row=>!incomplete.has(row.event.tokenMint!));
+   const positions=snapshot.positions.filter(position=>position.quantity>0&&!incomplete.has("*")&&!incomplete.has(position.tokenMint));
+   const cleanTrades=tradeRows.filter(row=>!incomplete.has("*")&&!incomplete.has(row.event.tokenMint!));
 
    await db.prepare("DELETE FROM positions WHERE trader_address=?").bind(wallet).run();
    for(const position of positions){
@@ -114,7 +116,7 @@ export async function rebuildWalletPositions(db:D1QueryBinding):Promise<RebuildP
    await db.prepare("DELETE FROM trader_quote_performance WHERE wallet_address=?").bind(wallet).run();
    const asOf=Date.now();
    for(const [quoteMint,allTrades] of completedByQuote){
-    const trades=allTrades.filter(trade=>!incomplete.has(trade.tokenMint));
+    const trades=allTrades.filter(trade=>!incomplete.has("*")&&!incomplete.has(trade.tokenMint));
     if(trades.length===0)continue;
     const performance=analyzeRollingPerformance(trades,wallet,asOf);
     await db.prepare("INSERT INTO trader_quote_performance(wallet_address,quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))")
