@@ -66,10 +66,6 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
     if(row.trader_status!=="following"||row.qualification_status!=="qualified"||riskState.disqualified===1){
      await skip(db,row.event_id,attempt,"source_trader_not_eligible_for_new_buys");result.skipped++;continue;
     }
-    const equity=await sourceEquity.resolve({
-     walletAddress:row.wallet_address,quoteMint:event.quoteMint,signature:event.signature,eventTime:event.blockTime,
-     maxCheckpointAgeSeconds:context.configuration.sourceEquityMaxCheckpointAgeSeconds
-    },nowSeconds);
     const snapshot=await buildPaperRiskSnapshot(context.runtime,db,context.quotes,{
      traderAddress:row.wallet_address,tokenMint:event.tokenMint,quoteMint:event.quoteMint,
      maxQuoteAgeMs:context.configuration.execution.maxQuoteAgeMs,
@@ -83,6 +79,10 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
     if(!risk.allowed){
      plan={action:"skip",reason:risk.reasons.join(",")};
     }else{
+     const equity=await sourceEquity.resolve({
+      walletAddress:row.wallet_address,quoteMint:event.quoteMint,signature:event.signature,eventTime:event.blockTime,
+      maxCheckpointAgeSeconds:context.configuration.sourceEquityMaxCheckpointAgeSeconds
+     },nowSeconds);
      const requestedNotional=(event.quoteAmount!/equity.equityQuote)*riskSnapshot.equityQuote;
      if(!Number.isFinite(requestedNotional)||requestedNotional<=0)throw new Error("Source proportional allocation is invalid");
      const sizingQuote=await context.quotes.getReferencePrice({side:"buy",tokenMint:event.tokenMint,quoteMint:event.quoteMint,amount:requestedNotional});
