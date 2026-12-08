@@ -13,7 +13,7 @@ vi.mock("../src/paper/event-time-source-equity-service.js",()=>({BirdeyeEventTim
 vi.mock("../src/paper/signal-processor.js",()=>({processPaperCopySignals:mocks.processSignals}));
 vi.mock("../src/paper/risk-snapshot-service.js",()=>({refreshPaperPortfolioRiskSnapshot:mocks.markPortfolio}));
 import {LoneWolfEngine} from "../src/worker/engine.js";
-function harness(mode:"observe"|"paper"="observe",options:{active?:boolean;helius?:string;birdeye?:string;jupiter?:string}={}){
+function harness(mode:"observe"|"paper"="observe",options:{active?:boolean;helius?:string;birdeye?:string;jupiter?:string;modeLookupFailsOnSecond?:boolean}={}){
  const values=new Map<string,unknown>([["active",options.active??true]]);
  const alarms:number[]=[];
  const storage={
@@ -23,9 +23,10 @@ function harness(mode:"observe"|"paper"="observe",options:{active?:boolean;heliu
   setAlarm:vi.fn(async(value:number|Date)=>{alarms.push(value instanceof Date?value.getTime():value)}),
   deleteAlarm:vi.fn(async()=>{})
  };
+ let modeReads=0;
  const db={prepare:(sql:string)=>({
   bind(){return this},
-  async first(){return sql.includes("risk_configuration")?{value:mode,enabled:1}:null},
+  async first(){if(sql.includes("risk_configuration")){modeReads++;if(options.modeLookupFailsOnSecond&&modeReads===2)throw new Error("D1 mode lookup failed");return {value:mode,enabled:1};}return null},
   async all(){return {results:[]}},
   async run(){return {meta:{changes:1}}}
  })};
@@ -51,6 +52,14 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(mocks.backfill).not.toHaveBeenCalled();
   expect(mocks.discovery).not.toHaveBeenCalled();
   expect(storage.setAlarm).not.toHaveBeenCalled();
+ });
+ it("keeps the engine alarm loop alive when the final mode lookup fails",async()=>{
+  const {engine,storage,values,alarms}=harness("observe",{modeLookupFailsOnSecond:true});
+  await engine.alarm();
+  expect(values.get("lastScheduleError")).toContain("D1 mode lookup failed");
+  expect(alarms).toHaveLength(1);
+  expect(alarms[0]).toBeGreaterThan(Date.now()+14*60_000);
+  expect(storage.setAlarm).toHaveBeenCalledOnce();
  });
  it("runs observe ingestion and never initializes paper execution in observe mode",async()=>{
   const {engine,storage,values,alarms}=harness("observe");
