@@ -122,7 +122,7 @@ export default {
           const valuation = await getPortfolioEquity(
             walletAddress, setting.value,
             new HeliusDasClient({apiKey:env.HELIUS_API_KEY}),
-            new JupiterPriceClient({apiKey:env.JUPITER_API_KEY}),
+            new JupiterPriceClient(env.JUPITER_API_KEY ? {apiKey:env.JUPITER_API_KEY} : {}),
             0, Date.now()
           );
           await audit(env.DB,"operator","PORTFOLIO_EQUITY_VALUED",{
