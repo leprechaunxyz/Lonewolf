@@ -37,7 +37,12 @@ export async function executePersistentPaperOrder(
  }
  if(order.status!=="planned")throw new Error("Paper order is not in a fillable state: "+order.status);
  if(beforeFill&&await beforeFill()){
-  await runtime.store.rejectOrder(request.idempotencyKey,"global_stop_engaged_before_paper_fill");
+  try{await runtime.store.rejectOrder(request.idempotencyKey,"global_stop_engaged_before_paper_fill");}
+  catch(error){
+   runtime.poisoned=true;
+   runtime.poisonReason=error instanceof Error?error.message:"Could not persist stop-blocked order rejection";
+   throw new Error("Paper runtime halted because a stop-blocked planned order could not be rejected; restart and durable replay are required");
+  }
   throw new PaperExecutionBlockedError("global_stop_engaged");
  }
  let fill:PaperFill;
