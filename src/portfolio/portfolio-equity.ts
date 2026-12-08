@@ -62,7 +62,8 @@ export async function getPortfolioEquity(
   else{
    const solPrice=priceMap[WRAPPED_SOL_MINT]?.usdPrice;
    if(!solPrice||!Number.isFinite(solPrice)||solPrice<=0)throw new IncompletePortfolioValuationError("Missing current SOL price for native balance");
-   if(minimumLiquidityUsd>0&&(priceMap[WRAPPED_SOL_MINT]?.liquidity===undefined||priceMap[WRAPPED_SOL_MINT]!.liquidity!<minimumLiquidityUsd))throw new IncompletePortfolioValuationError("SOL is below the configured liquidity floor or has no liquidity data");
+   const solLiquidity=priceMap[WRAPPED_SOL_MINT]?.liquidity;
+   if(minimumLiquidityUsd>0&&(solLiquidity===undefined||solLiquidity<minimumLiquidityUsd))throw new IncompletePortfolioValuationError("SOL is below the configured liquidity floor or has no liquidity data");
    const valueQuote=nativeSol*solPrice/quotePrice;
    holdings.push({mint:WRAPPED_SOL_MINT,symbol:"SOL",amount:nativeSol,valueQuote,priceUsd:solPrice});
    equityQuote+=valueQuote;
