@@ -32,7 +32,7 @@ export class JupiterPaperQuoteProvider {
   const price=request.side==="buy"?inputUi/outputUi:outputUi/inputUi;
   if(!Number.isFinite(price)||price<=0)throw new Error("Jupiter quote produced an invalid reference price");
   const impact=result.priceImpactPct===undefined?null:Number(result.priceImpactPct);
-  if(impact!==null&&(!Number.isFinite(impact)||impact<0))throw new Error("Jupiter quote returned invalid price impact");
+  if(impact!==null&&!Number.isFinite(impact))throw new Error("Jupiter quote returned invalid price impact");
   return {side:request.side,tokenMint:request.tokenMint,quoteMint:request.quoteMint,
    referencePriceQuotePerToken:price,quoteTimestamp:requestedAt,receivedAt,
    priceImpactFraction:impact,provider:"jupiter"};
