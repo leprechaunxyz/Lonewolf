@@ -17,9 +17,9 @@ export interface PaperCopyExecutionInput {
  tokenMint:string;
  quoteMint:string;
  plan:CopyPlan;
- riskSnapshot:PaperPortfolioRiskSnapshot;
- riskLimits:PaperPortfolioRiskLimits;
- globalStopEngaged:boolean;
+ riskSnapshot?:PaperPortfolioRiskSnapshot;
+ riskLimits?:PaperPortfolioRiskLimits;
+ globalStopEngaged?:boolean;
 }
 export type PaperCopyExecutionResult={status:"filled";fill:PaperFill;quote:PaperMarketQuote}|{status:"skipped";reason:string};
 
@@ -40,6 +40,7 @@ export async function executePaperCopyPlan(
  const side=input.plan.action;
  let amount=side==="buy"?input.plan.allowedNotionalQuote:input.plan.tokenQuantity;
  if(side==="buy"){
+  if(!input.riskSnapshot||!input.riskLimits||input.globalStopEngaged===undefined)throw new Error("Portfolio risk snapshot, limits and global stop state are required before a paper buy");
   const risk=evaluatePaperBuyRisk(input.riskSnapshot,input.riskLimits,input.globalStopEngaged);
   if(!risk.allowed)return {status:"skipped",reason:risk.reasons.join(",")};
   const slippageFactor=1+config.simulatedSlippageBps/10_000;
@@ -49,6 +50,7 @@ export async function executePaperCopyPlan(
  }
  if(!Number.isFinite(amount)||amount<=0)throw new RangeError("Paper copy plan amount must be positive and finite");
  const quote=await provider.getReferencePrice({side,tokenMint:input.tokenMint,quoteMint:input.quoteMint,amount});
+ if(quote.side!==side||quote.tokenMint!==input.tokenMint||quote.quoteMint!==input.quoteMint)throw new Error("Jupiter quote identity does not match the paper copy plan");
  if(quote.priceImpactFraction===null)throw new Error("Jupiter quote price impact is unavailable; paper order is blocked");
  if(quote.priceImpactFraction>config.maxPriceImpactFraction){
   throw new Error("Jupiter quote price impact exceeds the configured paper limit");
