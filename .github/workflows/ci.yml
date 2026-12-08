@@ -18,3 +18,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run build:worker
       - run: npm test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lonewolf-worker-build
+          path: dist/worker-build/
+          if-no-files-found: error
+          retention-days: 14
