@@ -51,6 +51,7 @@ export function normalizeHeliusTransaction(
   }
   const eventIndex = Number.isSafeInteger(tx.transactionIndex) ? tx.transactionIndex! : 0;
   const type = String(tx.summary?.type ?? "").toLowerCase();
+  const affectedMints = [...new Set((tx.tokenTransfers ?? []).filter(t => t.mint && (t.fromUserAccount === options.walletAddress || t.toUserAccount === options.walletAddress)).map(t => t.mint!))];
   const eventBase = {
     eventId: signature + ":" + eventIndex,
     signature,
@@ -67,7 +68,7 @@ export function normalizeHeliusTransaction(
       : type.includes("stake") ? "staking"
       : "unknown";
     return {
-      event: { ...eventBase, classification },
+      event: { ...eventBase, classification, affectedMints },
       acceptedAsTrade: false,
       reason: "transaction_is_not_a_parsed_swap"
     };
@@ -92,7 +93,7 @@ export function normalizeHeliusTransaction(
   const assetChanges = changed.filter(([mint]) => !options.quoteMints.has(mint));
   if (quoteChanges.length !== 1 || assetChanges.length !== 1) {
     return {
-      event: { ...eventBase, classification: "unknown" },
+      event: { ...eventBase, classification: "unknown", affectedMints },
       acceptedAsTrade: false,
       reason: "ambiguous_wallet_balance_deltas"
     };
