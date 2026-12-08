@@ -2,7 +2,7 @@
 
 ## Provider and initial program coverage
 
-The operator-triggered discovery service uses Helius Parsed Events Scan against three seeded Solana swap programs:
+The discovery service uses Helius Parsed Events Scan against three seeded Solana swap programs. It can be invoked manually and is also scheduled by the Durable Object background engine:
 
 - Jupiter Aggregator: `route`, `shared_accounts_route`, `route_v2`, `shared_accounts_route_v2`
 - DFlow: any parsed instruction on the configured DFlow program
@@ -20,7 +20,9 @@ Each evidence record is keyed by wallet, program, and transaction signature. Tok
 
 - First scan covers the last five days.
 - Completed scans advance from the previous window end; incomplete scans resume using the stored pagination token.
-- Each manual run defaults to one page and a 2,000-transaction scan budget per program. Both are bounded and can be increased within the API's supported limits.
+- Each scheduled run is bounded to one page and a 2,000-transaction scan budget per program.
+- A completed scan is scheduled again after six hours. An incomplete scan resumes on the next engine cycle (15 minutes in observe mode; one minute in paper mode) until its pagination cursor is exhausted. A failed discovery call is recorded separately and retried on the next engine cycle without blocking wallet backfill, position rebuild, qualification, or trader rebalancing.
+- Manual runs default to one page and a 2,000-transaction scan budget per program. Both are bounded and can be increased within the API's supported limits.
 - Helius scan summary metrics (scanned, matched, credits charged) and per-program cursors are persisted.
 - The endpoint does not automatically add discovered wallets to the active watchlist or start trading. It stores evidence for later qualification and operator review. The dashboard offers a per-wallet `Monitor` action that adds a selected address to the active watchlist; this starts data backfill only and does not mark the wallet as followed.
 
@@ -28,7 +30,8 @@ Helius documents Parsed Events Scan pricing as 10 credits per request plus 1 cre
 
 ## Worker API
 
-- `POST /api/discovery/scan` — authenticated, read-only program scans. Requires `HELIUS_API_KEY`.
+- `POST /api/discovery/scan` — authenticated, read-only manual program scans. Requires `HELIUS_API_KEY`.
+- `GET /api/engine/status` — includes the last scheduled discovery result and any isolated discovery error.
 - `GET /api/discovery/wallets` — aggregated wallet evidence ranked by observed swap count.
 
 No discovered address becomes a followed trader by this operation. The separate watchlist backfill and five-day performance qualification pipeline remains responsible for reconstructing and evaluating candidates.
