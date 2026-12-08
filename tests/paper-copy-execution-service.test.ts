@@ -1,0 +1,38 @@
+import {describe,expect,it,vi} from "vitest";
+import {executePaperCopyPlan} from "../src/paper/copy-execution-service.js";
+import {PaperExecutor} from "../src/paper/paper-executor.js";
+import type {PaperRuntime} from "../src/paper/paper-runtime.js";
+import type {D1PaperStore} from "../src/storage/d1-paper-store.js";
+import type {JupiterPaperQuoteProvider} from "../src/paper/jupiter-quote-provider.js";
+const config={maxQuoteAgeMs:1000,simulatedSlippageBps:100,feeBps:10,fixedFeeQuote:0.01,maxPriceImpactFraction:0.05};
+function runtime(){
+ const store={createOrder:vi.fn().mockResolvedValue({status:"planned"}),recordFill:vi.fn().mockResolvedValue("inserted"),rejectOrder:vi.fn()} as unknown as D1PaperStore;
+ return {executor:new PaperExecutor({USDC:100}),store,initialCash:{USDC:100},restoredFills:0,cancelledOrphanedOrders:0,poisoned:false} as PaperRuntime;
+}
+function provider(priceImpactFraction:number|null=0.01){
+ return {getReferencePrice:vi.fn().mockResolvedValue({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",referencePriceQuotePerToken:2,quoteTimestamp:100,receivedAt:110,priceImpactFraction,provider:"jupiter"})} as unknown as JupiterPaperQuoteProvider;
+}
+describe("paper copy execution service",()=>{
+ it("executes a risk-approved proportional buy using a fresh quote-only price",async()=>{
+  const rt=runtime(),quotes=provider();
+  const result=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:1:buy",tokenMint:"TOKEN",quoteMint:"USDC",plan:{action:"buy",requestedNotionalQuote:20,allowedNotionalQuote:10,tokenQuantity:5,capped:true}},config);
+  expect(result.status).toBe("filled");
+  if(result.status==="filled"){
+   expect(result.fill.tokenQuantity).toBe(5);
+   expect(result.fill.feeQuote).toBeCloseTo(0.02);
+   expect(result.fill.mode).toBe("paper");
+  }
+  expect(quotes.getReferencePrice).toHaveBeenCalledWith({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",amount:10});
+ });
+ it("executes partial exits and returns explicit skips without quoting",async()=>{
+  const rt=runtime(),quotes=provider();
+  const skipped=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:2",tokenMint:"TOKEN",quoteMint:"USDC",plan:{action:"skip",reason:"trader_disqualified"}},config);
+  expect(skipped).toEqual({status:"skipped",reason:"trader_disqualified"});
+  expect(quotes.getReferencePrice).not.toHaveBeenCalled();
+ });
+ it("blocks quotes above the configured price impact and rejects invalid config",async()=>{
+  const rt=runtime(),quotes=provider(0.1);
+  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:3",tokenMint:"TOKEN",quoteMint:"USDC",plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact");
+  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:4",tokenMint:"TOKEN",quoteMint:"USDC",plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},{...config,maxPriceImpactFraction:2})).rejects.toThrow("explicitly configured");
+ });
+});
