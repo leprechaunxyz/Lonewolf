@@ -60,6 +60,10 @@ export default {
     if (!auth.ok) return json({ error: auth.error }, auth.status);
 
     try {
+      if (request.method === "GET" && url.pathname === "/api/performance") {
+        const result = await env.DB.prepare("SELECT wallet_address,quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction FROM trader_quote_performance ORDER BY window_end DESC,net_pnl_quote DESC LIMIT 200").all();
+        return json({ items: result.results ?? [] });
+      }
       if (request.method === "GET" && url.pathname === "/api/integrity") {
         const result = await env.DB.prepare("SELECT wallet_address,token_mint,status,reason,updated_at FROM position_integrity ORDER BY updated_at DESC LIMIT 200").all();
         return json({ items: result.results ?? [] });
