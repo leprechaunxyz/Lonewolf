@@ -50,9 +50,9 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    if(event.blockTime<nowSeconds-context.configuration.maxSignalAgeSeconds){await skip(db,row.event_id,attempt,"source_signal_expired");result.skipped++;continue;}
    if(event.blockTime>nowSeconds+30){await skip(db,row.event_id,attempt,"source_event_timestamp_in_future");result.skipped++;continue;}
    if(event.quoteMint!==context.configuration.quoteMint){await skip(db,row.event_id,attempt,"quote_asset_not_configured");result.skipped++;continue;}
-   const riskState=await db.prepare("SELECT history_complete,disqualified FROM trader_risk_state WHERE wallet_address=? AND quote_mint=?")
-    .bind(row.wallet_address,event.quoteMint).first<RiskStateRow>();
-   if(!riskState||riskState.history_complete!==1){await retry(db,row.event_id,attempt,"source_trader_risk_history_incomplete",nowSeconds);result.retried++;continue;}
+   const riskState=await db.prepare("SELECT history_complete,disqualified FROM trader_base_quote_risk_state WHERE wallet_address=? AND base_quote_mint=?")
+    .bind(row.wallet_address,context.configuration.quoteMint).first<RiskStateRow>();
+   if(event.side==="buy"&&(!riskState||riskState.history_complete!==1)){await retry(db,row.event_id,attempt,"source_trader_cross_quote_risk_history_incomplete",nowSeconds);result.retried++;continue;}
    if(event.side==="buy"&&globalStopEngaged){await skip(db,row.event_id,attempt,"global_stop_engaged");result.skipped++;continue;}
    const walletIntegrity=await db.prepare("SELECT reason FROM wallet_history_integrity WHERE wallet_address=? AND status='incomplete'")
     .bind(row.wallet_address).first<{reason:string}>();
@@ -65,7 +65,7 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    let plan:CopyPlan;
    let riskSnapshot:Awaited<ReturnType<typeof buildPaperRiskSnapshot>>["snapshot"]|undefined;
    if(event.side==="buy"){
-    if(row.trader_status!=="following"||row.qualification_status!=="qualified"||riskState.disqualified===1){
+    if(row.trader_status!=="following"||row.qualification_status!=="qualified"||riskState?.disqualified===1){
      await skip(db,row.event_id,attempt,"source_trader_not_eligible_for_new_buys");result.skipped++;continue;
     }
     const snapshot=await buildPaperRiskSnapshot(context.runtime,db,context.quotes,{
