@@ -13,7 +13,7 @@ function replayRecords():PaperReplayRecord[]{
  }}});
 }
 function database(options:{baseline?:any;records?:PaperReplayRecord[];fillCount?:number;planned?:number}={}){
- const records=options.records??[],baseline=options.baseline??{quote_mint:"USDC",initial_capital_quote:100};
+ const records=options.records??[],baseline=Object.prototype.hasOwnProperty.call(options,"baseline")?options.baseline:{quote_mint:"USDC",initial_capital_quote:100};
  return {prepare:(sql:string)=>{
   const statement:any={
    bind(){return statement},
