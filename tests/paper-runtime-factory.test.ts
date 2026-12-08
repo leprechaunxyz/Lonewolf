@@ -28,8 +28,23 @@ const configRows=[
  {key:"reject_mutable_metadata",value:"true",enabled:1}
 ];
 function database(mode:string){
+ let baseline:any=null;
  return {prepare:(sql:string)=>{
-  const statement:any={bind:vi.fn().mockReturnThis(),first:vi.fn().mockResolvedValue(sql.includes("key='mode'")?{value:mode,enabled:1}:null),all:vi.fn().mockResolvedValue({results:sql.includes("risk_configuration")?configRows:[]}),run:vi.fn().mockResolvedValue({meta:{changes:0}})};
+  let args:unknown[]=[];
+  const statement:any={
+   bind(...values:unknown[]){args=values;return statement;},
+   first:vi.fn().mockImplementation(async()=>{
+    if(sql.includes("key='mode'"))return {value:mode,enabled:1};
+    if(sql.includes("FROM paper_runtime_baseline"))return baseline;
+    if(sql.includes("COUNT(*) AS count FROM paper_fills"))return {count:0};
+    return null;
+   }),
+   all:vi.fn().mockResolvedValue({results:sql.includes("risk_configuration")?configRows:[]}),
+   run:vi.fn().mockImplementation(async()=>{
+    if(sql.includes("INSERT OR IGNORE INTO paper_runtime_baseline"))baseline={quote_mint:args[1],initial_capital_quote:args[2]};
+    return {meta:{changes:0}};
+   })
+  };
   return statement;
  }} as unknown as PaperD1Database;
 }
