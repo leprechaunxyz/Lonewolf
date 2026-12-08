@@ -95,7 +95,7 @@ export default {
         const enabled = body.enabled === false ? 0 : 1;
         await env.DB.prepare("INSERT INTO risk_configuration(key,value,enabled,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,enabled=excluded.enabled,updated_at=datetime('now')")
           .bind(setting.key,setting.value,enabled).run();
-        if(setting.key==="mode")await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('operating_mode',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')").bind(setting.value).run();
+        if(setting.key==="mode")await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('operating_mode',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')").bind(enabled===1?setting.value:"observe").run();
         await audit(env.DB,"operator","RISK_SETTING_UPDATED",{key:setting.key,value:setting.value,enabled});
         return json({ok:true,setting:{key:setting.key,value:setting.value,enabled}});
       }
