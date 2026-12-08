@@ -24,7 +24,7 @@ describe("paper readiness diagnostics",()=>{
   expect(report.blockers).toContain("global_stop_engaged_new_buys_paused");
  });
  it("identifies missing configuration, credentials, wallets and qualified traders",async()=>{
-  const report=await evaluatePaperReadiness(database(settings.slice(0,2)),{heliusApiKeyConfigured:false,birdeyeApiKeyConfigured:false});
+  const report=await evaluatePaperReadiness(database(settings.slice(0,2)),{heliusApiKeyConfigured:false,birdeyeApiKeyConfigured:false,engineActive:false});
   expect(report.missingSettings.length).toBeGreaterThan(0);
   expect(report.blockers).toContain("paper_execution_configuration_incomplete");
   expect(report.blockers).toContain("helius_api_key_missing");
