@@ -41,3 +41,14 @@ Keep the Worker protected by its operator token and preferably Cloudflare Access
 
 ## Not production-ready
 This dashboard/API is an operator shell and persistence foundation. It does not yet ingest real wallet activity, value positions, run a paper portfolio, or place trades. Do not fund a trading wallet or enable live trading on the basis of this release.
+
+
+## First operator setup
+1. Open the Worker URL. The public login screen calls `GET /api/health` and shows whether `ADMIN_TOKEN`, `HELIUS_API_KEY`, D1, and the Durable Object binding are present. It never reveals secret values.
+2. In Cloudflare Worker Settings → Variables and Secrets, add `ADMIN_TOKEN` as a long random secret and `HELIUS_API_KEY` from the Helius dashboard.
+3. Reload the Worker URL and sign in with the admin token.
+4. Add source wallet addresses to the watchlist. The ingestion engine only processes addresses explicitly added to this list.
+5. Start historical backfill and wait for a complete wallet-history window before trusting reconstructed positions or quote-specific performance. Parser errors mark the wallet history incomplete and block its PnL.
+6. Configure the base quote, candidate qualification, scoring weights, exposure limits, and loss limits in the dashboard. All settings are unset until explicitly entered; five scoring weights must total 1.
+
+The console remains observe-only. Paper mode is blocked until paper execution is integrated; live trading and profit withdrawals are not available yet. The 15-minute Durable Object alarm is an ingestion/reconstruction cadence, not a low-latency copy-trading execution guarantee.
