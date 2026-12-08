@@ -17,6 +17,7 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 - Deterministic paper execution simulator with stale-quote checks, slippage, fee accounting, and idempotency.
 - Profit-sweep eligibility planner with realized-profit, reserve, allowlist, authorization, and duplicate-trigger guards.
 - Cloudflare D1 schema and repositories for watchlists, ingestion events/checkpoints, positions, paper orders/fills, risk settings, audit log, and sweep records.
+- SQLite-backed Cloudflare Durable Object engine for recurring 15-minute observe-mode ingestion after operator activation.
 - Mobile-friendly operator dashboard with wallet discovery queue, trader/position views, audit history, and emergency controls.
 - GitHub Actions typecheck and unit-test workflow.
 
