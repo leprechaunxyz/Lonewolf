@@ -28,6 +28,7 @@ describe("paper readiness diagnostics",()=>{
   expect(report.missingSettings.length).toBeGreaterThan(0);
   expect(report.blockers).toContain("paper_execution_configuration_incomplete");
   expect(report.blockers).toContain("helius_api_key_missing");
+  expect(report.blockers).toContain("jupiter_api_key_missing_for_quote_and_token_metadata_rate_limits");
   expect(report.blockers).toContain("birdeye_api_key_missing_for_hourly_source_equity");
   expect(report.blockers).toContain("no_active_source_wallets");
   expect(report.blockers).toContain("no_qualified_followed_traders");
@@ -50,5 +51,11 @@ describe("paper readiness diagnostics",()=>{
   const rows=settings.map(row=>row.key==="mode"?{...row,value:"paper"}:row);
   const report=await evaluatePaperReadiness(database(rows,{activeWallets:1,qualifiedFollowedTraders:1,completeRiskStates:1},null,0),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
   expect(report.blockers).toContain("paper_runtime_baseline_not_initialized");
+ });
+
+ it("blocks readiness when any qualified followed trader lacks complete risk state",async()=>{
+  const rows=[...settings,{key:"paper_source_equity_max_checkpoint_age_seconds",value:"3600",enabled:1}];
+  const report=await evaluatePaperReadiness(database(rows,{activeWallets:2,qualifiedFollowedTraders:2,completeRiskStates:1},{quote_mint:"USDC",initial_capital_quote:100},0),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
+  expect(report.blockers).toContain("qualified_followers_with_incomplete_risk_state");
  });
 });
