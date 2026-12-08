@@ -5,6 +5,8 @@ import type {PaperRuntime} from "../src/paper/paper-runtime.js";
 import type {D1PaperStore} from "../src/storage/d1-paper-store.js";
 import type {JupiterPaperQuoteProvider} from "../src/paper/jupiter-quote-provider.js";
 const config={maxQuoteAgeMs:1000,simulatedSlippageBps:100,feeBps:10,fixedFeeQuote:0.01,maxPriceImpactFraction:0.05};
+const riskSnapshot={equityQuote:100,cashQuote:80,dailyNetPnlQuote:0,peakEquityQuote:100,totalOpenExposureQuote:20,tokenOpenExposureQuote:5,traderOpenExposureQuote:10,positionOpenExposureQuote:0};
+const riskLimits={maxDailyLossQuote:10,maxPortfolioDrawdownFraction:0.2,maxTotalOpenExposureQuote:100,maxTokenExposureQuote:40,maxTraderExposureQuote:30,maxPositionExposureQuote:20,minimumOperatingReserveQuote:10};
 function runtime(){
  const store={createOrder:vi.fn().mockResolvedValue({status:"planned"}),recordFill:vi.fn().mockResolvedValue("inserted"),rejectOrder:vi.fn()} as unknown as D1PaperStore;
  return {executor:new PaperExecutor({USDC:100}),store,initialCash:{USDC:100},restoredFills:0,cancelledOrphanedOrders:0,poisoned:false} as PaperRuntime;
@@ -15,7 +17,7 @@ function provider(priceImpactFraction:number|null=0.01){
 describe("paper copy execution service",()=>{
  it("executes a risk-approved proportional buy using a fresh quote-only price",async()=>{
   const rt=runtime(),quotes=provider();
-  const result=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:1:buy",tokenMint:"TOKEN",quoteMint:"USDC",plan:{action:"buy",requestedNotionalQuote:20,allowedNotionalQuote:10,tokenQuantity:5,capped:true}},config);
+  const result=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:1:buy",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:20,allowedNotionalQuote:10,tokenQuantity:5,capped:true}},config);
   expect(result.status).toBe("filled");
   if(result.status==="filled"){
    expect(result.fill.tokenQuantity).toBe(5);
