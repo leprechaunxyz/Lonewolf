@@ -45,4 +45,10 @@ describe("paper readiness diagnostics",()=>{
   expect(report.blockers).toContain("background_engine_not_active");
   expect(report.engineActive).toBe(false);
  });
+
+ it("requires the first paper runtime baseline before reporting ready",async()=>{
+  const rows=settings.map(row=>row.key==="mode"?{...row,value:"paper"}:row);
+  const report=await evaluatePaperReadiness(database(rows,{activeWallets:1,qualifiedFollowedTraders:1,completeRiskStates:1},null,0),{heliusApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true});
+  expect(report.blockers).toContain("paper_runtime_baseline_not_initialized");
+ });
 });
