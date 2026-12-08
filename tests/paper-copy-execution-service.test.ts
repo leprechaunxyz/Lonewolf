@@ -68,6 +68,15 @@ describe("paper copy execution service",()=>{
   expect(rt.store.rejectOrder).toHaveBeenCalledWith("sig:stop-after-plan","global_stop_engaged_before_paper_fill");
   expect(rt.executor.snapshot().fills).toHaveLength(0);
  });
+ it("permanently skips a stop-blocked signal if planned-order rejection persistence fails",async()=>{
+  const rt=runtime(),quotes=provider(),tokenSafety=safety();
+  (rt.store.rejectOrder as any).mockRejectedValue(new Error("D1 rejection write failed"));
+  const readGlobalStop=vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const result=await executePaperCopyPlan(rt,quotes,tokenSafety,{traderAddress:"trader",idempotencyKey:"sig:stop-reject-failure",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,readGlobalStop,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config);
+  expect(result).toEqual({status:"skipped",reason:"global_stop_engaged"});
+  expect(rt.poisoned).toBe(true);
+  expect(rt.executor.snapshot().fills).toHaveLength(0);
+ });
  it("blocks new buys when the global stop is engaged",async()=>{
   const rt=runtime(),quotes=provider();
   const result=await executePaperCopyPlan(rt,quotes,safety(),{traderAddress:"trader",idempotencyKey:"sig:6",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:true,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config);
