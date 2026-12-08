@@ -5,6 +5,7 @@ import { rebuildWalletPositions } from "./rebuild-service.js";
 import { refreshCandidateProfiles } from "./candidate-service.js";
 import { snapshotSourceWallet } from "./portfolio-snapshot-service.js";
 import { snapshotHistoricalPortfolioEquity } from "./historical-equity-service.js";
+import { runProgramWalletDiscovery } from "./discovery-service.js";
 import { validateRiskSetting } from "../risk/risk-settings.js";
 import { getPortfolioEquity, IncompletePortfolioValuationError } from "../portfolio/portfolio-equity.js";
 import { HeliusDasClient } from "../providers/helius/das-client.js";
@@ -208,6 +209,19 @@ export default {
           candidateTraders: candidates,
           openPositions: positions
         });
+      }
+      if (request.method === "GET" && url.pathname === "/api/discovery/wallets") {
+        const result = await env.DB.prepare("SELECT wallet_address,COUNT(DISTINCT program_id) AS program_count,COUNT(DISTINCT signature) AS swap_count,MIN(block_time) AS first_seen,MAX(block_time) AS last_seen FROM wallet_discovery_evidence GROUP BY wallet_address ORDER BY swap_count DESC,last_seen DESC LIMIT 200").all();
+        return json({items:result.results??[]});
+      }
+      if (request.method === "POST" && url.pathname === "/api/discovery/scan") {
+        if (!env.HELIUS_API_KEY) return json({error:"HELIUS_API_KEY is not configured"},503);
+        const body = await request.json().catch(() => ({})) as {maxPagesPerProgram?:number;maxScannedTransactions?:number};
+        const maxPagesPerProgram = body.maxPagesPerProgram ?? 1;
+        const maxScannedTransactions = body.maxScannedTransactions ?? 2000;
+        const result = await runProgramWalletDiscovery(env.DB,env.HELIUS_API_KEY,Math.floor(Date.now()/1000),maxPagesPerProgram,maxScannedTransactions);
+        await audit(env.DB,"operator","HELIUS_PROGRAM_WALLET_DISCOVERY",result);
+        return json({ok:true,result});
       }
       if (request.method === "POST" && url.pathname === "/api/ingestion/backfill") {
         if (!env.HELIUS_API_KEY) return json({ error: "HELIUS_API_KEY is not configured" }, 503);
