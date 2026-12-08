@@ -68,8 +68,9 @@ export class LoneWolfEngine {
       await this.state.storage.put("lastFollowingRebalance",following);
       const mode=await this.env.DB.prepare("SELECT value,enabled FROM risk_configuration WHERE key='mode'").first<{value:string;enabled:number}>();
       if(mode?.enabled===1&&mode.value==="paper"){
-        if(!this.env.BIRDEYE_API_KEY){
-          await this.state.storage.put("lastPaperSignalError","BIRDEYE_API_KEY is required for event-time source equity and token safety");
+        if(!this.env.JUPITER_API_KEY||!this.env.BIRDEYE_API_KEY){
+          const missing=[!this.env.JUPITER_API_KEY?"JUPITER_API_KEY":"",!this.env.BIRDEYE_API_KEY?"BIRDEYE_API_KEY":""].filter(Boolean).join(", ");
+          await this.state.storage.put("lastPaperSignalError",missing+" is required for quote pricing, token safety and event-time source equity");
         }else{
           try{
             const context=await createPaperRuntimeContext(this.env.DB,this.env.JUPITER_API_KEY,this.env.BIRDEYE_API_KEY);
