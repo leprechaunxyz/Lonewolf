@@ -28,7 +28,7 @@ describe("paper copy execution service",()=>{
  });
  it("executes partial exits and returns explicit skips without quoting",async()=>{
   const rt=runtime(),quotes=provider();
-  const skipped=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:2",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"skip",reason:"trader_disqualified"}},config);
+  const skipped=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:2",tokenMint:"TOKEN",quoteMint:"USDC",portfolioRisk:{snapshot:riskSnapshot,limits:riskLimits,globalStopEngaged:false},plan:{action:"skip",reason:"trader_disqualified"}},config);
   expect(skipped).toEqual({status:"skipped",reason:"trader_disqualified"});
   expect(quotes.getReferencePrice).not.toHaveBeenCalled();
  });
@@ -44,13 +44,7 @@ describe("paper copy execution service",()=>{
   expect(rt.store.createOrder).not.toHaveBeenCalled();
  });
 
- it("blocks buys at the copy-execution boundary when the global stop is engaged",async()=>{
-  const rt=runtime(),quotes=provider();
-  const result=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:6",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:true,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config);
-  expect(result).toEqual({status:"skipped",reason:"global_stop_engaged"});
-  expect(quotes.getReferencePrice).not.toHaveBeenCalled();
-  expect(rt.store.createOrder).not.toHaveBeenCalled();
- });
+
 
  it("blocks new buys when the global stop is engaged",async()=>{
   const rt=runtime(),quotes=provider();
