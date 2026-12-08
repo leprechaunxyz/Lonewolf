@@ -34,15 +34,17 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
  ).bind(nowSeconds,maxEvents).all<PendingEventRow>()).results??[];
  const result:PaperSignalProcessorResult={enabled:true,scanned:pending.length,filled:0,skipped:0,retried:0,errors:[]};
  for(const row of pending){
+  let attempts=0;
   try{
    const priorAttempt=await db.prepare("SELECT attempts,status,reason FROM paper_signal_attempts WHERE event_id=?").bind(row.event_id).first<AttemptRow>();
+   attempts=priorAttempt?.attempts??0;
    if(priorAttempt?.status==="filled"||priorAttempt?.status==="skipped"){
     await markProcessed(db,row.event_id);continue;
    }
    const fillExists=await db.prepare("SELECT idempotency_key FROM paper_fills WHERE idempotency_key LIKE ? LIMIT 1")
     .bind("paper:"+row.event_id+":attempt:%").first<{idempotency_key:string}>();
    if(fillExists){await saveStatus(db,row.event_id,priorAttempt?.attempts??1,"filled","durable_fill_recovered");await markProcessed(db,row.event_id);result.filled++;continue;}
-   const attempt=(priorAttempt?.attempts??0)+1;
+   const attempt=attempts+1;
    const event=decodeEvent(row);
    if(event.blockTime<baseline.started_at){await skip(db,row.event_id,attempt,"source_event_predates_paper_runtime_baseline");result.skipped++;continue;}
    if(event.blockTime<nowSeconds-context.configuration.maxSignalAgeSeconds){await skip(db,row.event_id,attempt,"source_signal_expired");result.skipped++;continue;}
@@ -108,9 +110,19 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    if(executed.status==="skipped"){await skip(db,row.event_id,attempt,executed.reason);result.skipped++;continue;}
    await saveStatus(db,row.event_id,attempt,"filled",null);await markProcessed(db,row.event_id);result.filled++;
   }catch(error){
-   const attempt=(await db.prepare("SELECT attempts FROM paper_signal_attempts WHERE event_id=?").bind(row.event_id).first<{attempts:number}>())?.attempts??0;
-   const nextAttempt=attempt+1;
    const message=error instanceof Error?error.message:"Unknown paper signal error";
+   if(error instanceof NonRetryablePaperSignalError){
+    try{
+     await skip(db,row.event_id,attempts+1,message);result.skipped++;
+    }catch(persistError){
+     const persistMessage=persistError instanceof Error?persistError.message:"Could not persist invalid-event quarantine";
+     await retry(db,row.event_id,attempts+1,persistMessage,nowSeconds);result.retried++;
+     result.errors.push({eventId:row.event_id,error:persistMessage});continue;
+    }
+    result.errors.push({eventId:row.event_id,error:message});continue;
+   }
+   const storedAttempts=(await db.prepare("SELECT attempts FROM paper_signal_attempts WHERE event_id=?").bind(row.event_id).first<{attempts:number}>())?.attempts??attempts;
+   const nextAttempt=storedAttempts+1;
    await retry(db,row.event_id,nextAttempt,message,nowSeconds);
    result.retried++;result.errors.push({eventId:row.event_id,error:message});
   }
@@ -118,9 +130,21 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
  return result;
 }
 type SwapEvent=WalletActivityEvent&{classification:"swap_trade";tokenMint:string;quoteMint:string;side:"buy"|"sell";tokenAmount:number;quoteAmount:number};
+class NonRetryablePaperSignalError extends Error{}
 function decodeEvent(row:PendingEventRow):SwapEvent{
- const event=JSON.parse(row.payload_json) as WalletActivityEvent;
- if(event.eventId!==row.event_id||event.walletAddress!==row.wallet_address||event.slot!==row.slot||event.eventIndex!==row.event_index||event.classification!=="swap_trade"||!event.tokenMint||!event.quoteMint||!event.side||!Number.isFinite(event.tokenAmount)||event.tokenAmount!<=0||!Number.isFinite(event.quoteAmount)||event.quoteAmount!<=0||!Number.isSafeInteger(event.blockTime)||event.blockTime<=0)throw new Error("Normalized source swap event is invalid or inconsistent with its ingestion row");
+ let event:WalletActivityEvent;
+ try{event=JSON.parse(row.payload_json) as WalletActivityEvent;}
+ catch{throw new NonRetryablePaperSignalError("Normalized source swap payload is not valid JSON");}
+ if(!event||event.eventId!==row.event_id||event.walletAddress!==row.wallet_address||
+  event.slot!==row.slot||event.eventIndex!==row.event_index||event.classification!=="swap_trade"||
+  typeof event.signature!=="string"||!event.signature||typeof event.tokenMint!=="string"||!event.tokenMint||
+  typeof event.quoteMint!=="string"||!event.quoteMint||event.tokenMint===event.quoteMint||
+  (event.side!=="buy"&&event.side!=="sell")||!Number.isFinite(event.tokenAmount)||event.tokenAmount!<=0||
+  !Number.isFinite(event.quoteAmount)||event.quoteAmount!<=0||
+  !Number.isSafeInteger(event.slot)||event.slot<=0||!Number.isSafeInteger(event.eventIndex)||event.eventIndex<0||
+  !Number.isSafeInteger(event.blockTime)||event.blockTime<=0){
+  throw new NonRetryablePaperSignalError("Normalized source swap event is invalid or inconsistent with its ingestion row");
+ }
  return event as SwapEvent;
 }
 async function skip(db:D1QueryBinding,eventId:string,attempt:number,reason:string):Promise<void>{await saveStatus(db,eventId,attempt,"skipped",reason);await markProcessed(db,eventId);}
