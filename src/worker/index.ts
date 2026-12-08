@@ -221,7 +221,7 @@ export default {
           const status=await getPaperLedgerStatus(env.DB);
           return json({ok:true,status});
         } catch(error) {
-          return json({ok:false,error:error instanceof Error?error.message:"Paper ledger integrity check failed"},409);
+          return json({ok:false,error:error instanceof Error?error.message:"Paper ledger integrity check failed"});
         }
       }
       if (request.method === "GET" && url.pathname === "/api/paper/readiness") {
