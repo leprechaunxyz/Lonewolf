@@ -1,4 +1,5 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
+import { runWatchlistBackfill } from "./helius-service.js";
 
 interface D1Result<T = Record<string, unknown>> {
   results?: T[];
@@ -18,6 +19,7 @@ interface Env {
   DB: D1Database;
   ADMIN_TOKEN?: string;
   MODE?: string;
+  HELIUS_API_KEY?: string;
 }
 
 const json = (body: unknown, status = 200): Response =>
@@ -67,6 +69,14 @@ export default {
           candidateTraders: candidates,
           openPositions: positions
         });
+      }
+      if (request.method === "POST" && url.pathname === "/api/ingestion/backfill") {
+        if (!env.HELIUS_API_KEY) return json({ error: "HELIUS_API_KEY is not configured" }, 503);
+        const body = await request.json().catch(() => ({})) as { maxPagesPerWallet?: number };
+        const maxPages = body.maxPagesPerWallet ?? 2;
+        const result = await runWatchlistBackfill(env.DB, env.HELIUS_API_KEY, Math.floor(Date.now() / 1000), maxPages);
+        await audit(env.DB, "operator", "HELIUS_BACKFILL_RUN", result);
+        return json({ ok: true, result });
       }
       if (request.method === "GET" && url.pathname === "/api/watchlist") {
         const result = await env.DB.prepare("SELECT wallet_address,label,source,status,added_at,updated_at FROM wallet_watchlist ORDER BY added_at DESC LIMIT 200").all();
