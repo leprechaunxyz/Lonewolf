@@ -14,33 +14,34 @@ function database(cached:Record<string,number>={}){
  return {db,prices,writes};
 }
 function provider(prices:Record<string,number>){
- return {getHistoricalPriceUsd:vi.fn(async(mint:string,requestedAt:number)=>({mint,requestedAt,priceUsd:prices[mint]??0}))} as unknown as HistoricalUsdPriceProvider;
+ const getHistoricalPriceUsd=vi.fn(async(mint:string,requestedAt:number)=>({mint,requestedAt,priceUsd:prices[mint]??0}));
+ return {provider:{getHistoricalPriceUsd} as HistoricalUsdPriceProvider,getHistoricalPriceUsd};
 }
 describe("historical quote converter",()=>{
  it("converts quote amounts using event-time USD prices and stores minute-bucket cache rows",async()=>{
-  const memory=database(),source=provider({SOL:100,USDC:1}),converter=new HistoricalQuoteConverter(memory.db,source);
+  const memory=database(),{provider:source,getHistoricalPriceUsd}=provider({SOL:100,USDC:1}),converter=new HistoricalQuoteConverter(memory.db,source);
   const time=1_700_000_029;
   const result=await converter.convert(2,"SOL","USDC",time);
   expect(result).toBe(200);
   const bucket=Math.floor(time/60)*60;
-  expect(source.getHistoricalPriceUsd).toHaveBeenCalledWith("SOL",bucket);
+  expect(getHistoricalPriceUsd).toHaveBeenCalledWith("SOL",bucket);
   expect(source.getHistoricalPriceUsd).toHaveBeenCalledWith("USDC",bucket);
   expect(memory.writes).toHaveLength(2);
  });
  it("reuses in-memory and durable cached prices within the same minute",async()=>{
-  const bucket=Math.floor(1_700_000_029/60)*60,memory=database({"SOL:"+bucket:100}),source=provider({USDC:1}),converter=new HistoricalQuoteConverter(memory.db,source);
+  const bucket=Math.floor(1_700_000_029/60)*60,memory=database({["SOL:"+bucket]:100}),{provider:source,getHistoricalPriceUsd}=provider({USDC:1}),converter=new HistoricalQuoteConverter(memory.db,source);
   expect(await converter.convert(1,"SOL","USDC",1_700_000_029)).toBe(100);
   expect(await converter.convert(2,"SOL","USDC",1_700_000_055)).toBe(200);
-  expect(source.getHistoricalPriceUsd).toHaveBeenCalledTimes(1);
+  expect(getHistoricalPriceUsd).toHaveBeenCalledTimes(1);
   expect(source.getHistoricalPriceUsd).toHaveBeenCalledWith("USDC",bucket);
  });
  it("does not request prices when the source and target quote are identical",async()=>{
-  const memory=database(),source=provider({}),converter=new HistoricalQuoteConverter(memory.db,source);
+  const memory=database(),{provider:source,getHistoricalPriceUsd}=provider({}),converter=new HistoricalQuoteConverter(memory.db,source);
   expect(await converter.convert(-2,"USDC","USDC",1_700_000_000)).toBe(-2);
-  expect(source.getHistoricalPriceUsd).not.toHaveBeenCalled();
+  expect(getHistoricalPriceUsd).not.toHaveBeenCalled();
  });
  it("fails closed for missing or invalid historical quote prices",async()=>{
-  const memory=database(),source=provider({SOL:100}),converter=new HistoricalQuoteConverter(memory.db,source);
+  const memory=database(),{provider:source}=provider({SOL:100}),converter=new HistoricalQuoteConverter(memory.db,source);
   await expect(converter.convert(1,"SOL","USDC",1_700_000_000)).rejects.toThrow("invalid data");
   await expect(converter.convert(1,"SOL","USDC",0)).rejects.toThrow("positive Unix");
  });
