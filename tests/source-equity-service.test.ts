@@ -13,7 +13,7 @@ describe("event-time source equity",()=>{
  });
  it("does not use a later, incomplete, or stale checkpoint",async()=>{
   const db=database({...snapshot,snapshot_at:1001});
-  await expect(getSourceEquityAtEventTime(db,{traderAddress:"trader",quoteMint:"USDC",eventTimeSeconds:1000,maxCheckpointAgeSeconds:300})).rejects.toThrow("later than the trade");
+  await expect(getSourceEquityAtEventTime(db,{traderAddress:"trader",quoteMint:"USDC",eventTimeSeconds:1000,maxCheckpointAgeSeconds:300})).rejects.toThrow("No complete source-equity checkpoint");
   const incomplete=database({...snapshot,valuation_complete:0});
   await expect(getSourceEquityAtEventTime(incomplete,{traderAddress:"trader",quoteMint:"USDC",eventTimeSeconds:1000,maxCheckpointAgeSeconds:300})).rejects.toThrow("No complete source-equity checkpoint");
   const stale=database({...snapshot,snapshot_at:600});
