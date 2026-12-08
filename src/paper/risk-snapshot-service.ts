@@ -24,6 +24,18 @@ export async function buildPaperRiskSnapshot(
  if(records.length!==portfolio.fills.length)throw new Error("Durable paper fill count does not match the in-memory simulator");
  const perTrader=new Map<string,PositionState>();
  for(const record of records)applyReplayRecord(perTrader,record,request.quoteMint);
+ const executorTraderPositions=new Map(portfolio.traderPositions.filter(position=>position.quantity>1e-12).map(position=>[position.traderAddress+"|"+position.tokenMint,position]));
+ const traderKeys=new Set([...perTrader.keys(),...executorTraderPositions.keys()]);
+ for(const key of traderKeys){
+  const ledger=perTrader.get(key)??{quantity:0,costBasisQuote:0,averageCostQuote:0};
+  const executor=executorTraderPositions.get(key)??{quantity:0,costBasisQuote:0,averageCostQuote:0};
+  const tolerance=(a:number,b:number)=>1e-8*Math.max(1,Math.abs(a),Math.abs(b));
+  if(Math.abs(ledger.quantity-executor.quantity)>tolerance(ledger.quantity,executor.quantity)||
+   Math.abs(ledger.costBasisQuote-executor.costBasisQuote)>tolerance(ledger.costBasisQuote,executor.costBasisQuote)||
+   Math.abs(ledger.averageCostQuote-executor.averageCostQuote)>tolerance(ledger.averageCostQuote,executor.averageCostQuote)){
+   throw new Error("Paper trader-attributed inventory or cost basis does not reconcile with the durable fill ledger");
+  }
+ }
  const aggregateByToken=new Map<string,number>();
  for(const [key,position] of perTrader){
   const separator=key.indexOf("|"),tokenMint=key.slice(separator+1);
