@@ -53,7 +53,8 @@ export function validateWalletActivityEvent(event: WalletActivityEvent): void {
     }
     assertPositive(event.tokenAmount, "tokenAmount");
     assertPositive(event.quoteAmount, "quoteAmount");
-    assertNonNegative(event.feeQuoteAmount ?? 0, "feeQuoteAmount");
+    if (event.feeQuoteAmount === undefined) throw new TypeError("swap_trade requires feeQuoteAmount, explicitly zero when no fee applies");
+    assertNonNegative(event.feeQuoteAmount, "feeQuoteAmount");
   }
 }
 
