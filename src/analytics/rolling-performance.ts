@@ -94,7 +94,7 @@ export function analyzeRollingPerformance(
     highWater = Math.max(highWater, equityCurve);
     const drawdownQuote = highWater - equityCurve;
     maxDrawdownQuote = Math.max(maxDrawdownQuote, drawdownQuote);
-    if (highWater > 0) maxDrawdownFraction = Math.max(maxDrawdownFraction, Math.min(1, drawdownQuote / highWater));
+    if (highWater > 0) maxDrawdownFraction = Math.max(maxDrawdownFraction, drawdownQuote / highWater);
   }
 
   for (let i = relevant.length - 1; i >= 0; i -= 1) {
