@@ -49,7 +49,11 @@ export function scoreTraderCandidate(
   if(performance.winRate<0||performance.winRate>1)throw new RangeError("Performance winRate must be between 0 and 1");
   if(performance.maxDrawdownFraction<0||performance.maxDrawdownFraction>1)throw new RangeError("Performance maxDrawdownFraction must be between 0 and 1");
   if(!Number.isSafeInteger(performance.completedTrades)||performance.completedTrades<0)throw new RangeError("Performance completedTrades must be a non-negative safe integer");
+  for(const [key,value] of Object.entries({wins:performance.wins,losses:performance.losses,consecutiveLosses:performance.consecutiveLosses}))if(!Number.isSafeInteger(value)||value<0||value>performance.completedTrades)throw new RangeError("Performance "+key+" must be a valid trade count");
+  const expectedWinRate=performance.completedTrades>0?performance.wins/performance.completedTrades:0;
+  if(Math.abs(performance.winRate-expectedWinRate)>1e-9)throw new RangeError("Performance winRate does not reconcile with wins and completedTrades");
   if(performance.profitFactor!==null&&(!Number.isFinite(performance.profitFactor)||performance.profitFactor<0))throw new RangeError("Performance profitFactor must be null or finite and non-negative");
+  if(performance.profitFactor===null&&(performance.losses>0||performance.wins===0))throw new RangeError("A null profitFactor requires wins and no losses");
 
   const components = {
     return: clamp(performance.averageReturnFraction / targets.targetReturnFraction),
