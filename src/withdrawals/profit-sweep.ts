@@ -35,6 +35,7 @@ export function planProfitSweep(input: ProfitSweepInput): ProfitSweepDecision {
     if (!Number.isFinite(value) || value < 0) throw new RangeError(key + " must be finite and non-negative");
   }
   if (!input.triggerId || !input.destinationAddress) throw new Error("Trigger ID and destination are required");
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(input.destinationAddress)) return { eligible: false, reason: "destination_address_invalid" };
   if (input.alreadyProcessed) return { eligible: false, reason: "trigger_already_processed" };
   if (input.operatingMode !== "live") return { eligible: false, reason: "withdrawals_disabled_outside_live_mode" };
   if (!input.liveWithdrawalAuthorized) return { eligible: false, reason: "operator_authorization_missing" };
