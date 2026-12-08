@@ -25,7 +25,7 @@ describe("PositionLedger", () => {
 
   it("ignores transfers and other non-trade activity", () => {
     const ledger = new PositionLedger();
-    expect(ledger.apply(event({ classification: "transfer", side: undefined, tokenMint: undefined, quoteMint: undefined, tokenAmount: undefined, quoteAmount: undefined }))).toBe("ignored");
+    expect(ledger.apply(event({ classification: "transfer" }))).toBe("ignored");
     expect(ledger.snapshot().positions).toHaveLength(0);
     expect(ledger.snapshot().ignoredEventCount).toBe(1);
   });
