@@ -74,6 +74,7 @@ export function analyzeRollingPerformance(
   let equityCurve = 0;
   let highWater = 0;
   let maxDrawdownQuote = 0;
+  let maxDrawdownFraction = 0;
   let consecutiveLosses = 0;
 
   for (const trade of relevant) {
@@ -89,7 +90,9 @@ export function analyzeRollingPerformance(
     }
     equityCurve += trade.netPnlQuote;
     highWater = Math.max(highWater, equityCurve);
-    maxDrawdownQuote = Math.max(maxDrawdownQuote, highWater - equityCurve);
+    const drawdownQuote = highWater - equityCurve;
+    maxDrawdownQuote = Math.max(maxDrawdownQuote, drawdownQuote);
+    if (highWater > 0) maxDrawdownFraction = Math.max(maxDrawdownFraction, drawdownQuote / highWater);
   }
 
   for (let i = relevant.length - 1; i >= 0; i -= 1) {
@@ -113,7 +116,7 @@ export function analyzeRollingPerformance(
     feesQuote,
     profitFactor: negativeSum > 0 ? positiveSum / negativeSum : positiveSum > 0 ? null : 0,
     maxDrawdownQuote,
-    maxDrawdownFraction: highWater > 0 ? maxDrawdownQuote / highWater : 0,
+    maxDrawdownFraction,
     consecutiveLosses,
     averageReturnFraction: totalNotional > 0 ? netPnlQuote / totalNotional : 0
   };
