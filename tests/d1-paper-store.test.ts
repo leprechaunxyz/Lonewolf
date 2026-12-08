@@ -48,7 +48,7 @@ describe("D1PaperStore",()=>{
   });
 
   it("replays each durable fill with its source trader identity",async()=>{
-    const row={trader_address:"trader-1",request_json:JSON.stringify(request),idempotency_key:"order-1",token_quantity:2,execution_price_quote:3.006,notional_quote:6.012,fee_quote:0.1,realized_pnl_quote:0,filled_at:110};
+    const row={trader_address:"trader-1",order_token_mint:"TOKEN",order_quote_mint:"USDC",order_side:"buy",requested_quantity:2,request_json:JSON.stringify(request),idempotency_key:"order-1",token_quantity:2,execution_price_quote:3.006,notional_quote:6.012,fee_quote:0.1,realized_pnl_quote:0,filled_at:110};
     const statement={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:[row]}),run:vi.fn(),first:vi.fn()};
     const db={prepare:vi.fn().mockReturnValue(statement)} as unknown as PaperD1Database;
     const records=await new D1PaperStore(db).listFilledOrderRequests();
