@@ -59,6 +59,24 @@ export class LoneWolfEngine {
       await this.state.storage.put("lastCandidateRefresh",candidates);
       const following = await rebalanceFollowingTraders(this.env.DB);
       await this.state.storage.put("lastFollowingRebalance",following);
+      const mode=await this.env.DB.prepare("SELECT value,enabled FROM risk_configuration WHERE key='mode'").first<{value:string;enabled:number}>();
+      if(mode?.enabled===1&&mode.value==="paper"){
+        if(!this.env.BIRDEYE_API_KEY){
+          await this.state.storage.put("lastPaperSignalError","BIRDEYE_API_KEY is required for event-time source equity and token safety");
+        }else{
+          try{
+            const context=await createPaperRuntimeContext(this.env.DB,this.env.JUPITER_API_KEY,this.env.BIRDEYE_API_KEY);
+            const sourceEquity=BirdeyeEventTimeSourceEquityService.fromApiKey(this.env.DB,this.env.BIRDEYE_API_KEY);
+            const paper=await processPaperCopySignals({db:this.env.DB,context,sourceEquity,nowMs:now,maxEvents:20});
+            await this.state.storage.put("lastPaperSignalRun",paper);
+            await this.state.storage.delete("lastPaperSignalError");
+          }catch(error){
+            await this.state.storage.put("lastPaperSignalError",error instanceof Error?error.message:"Paper signal processor failed");
+          }
+        }
+      }else{
+        await this.state.storage.delete("lastPaperSignalError");
+      }
       await this.state.storage.delete("lastError");
     } catch (error) {
       await this.state.storage.put("lastError",error instanceof Error?error.message:"Unknown engine error");
@@ -76,8 +94,9 @@ export class LoneWolfEngine {
       lastCandidateRefresh: await this.state.storage.get("lastCandidateRefresh") ?? null,
       lastFollowingRebalance: await this.state.storage.get("lastFollowingRebalance") ?? null,
       lastError: await this.state.storage.get<string>("lastError") ?? null,
-      mode: "observe",
-      liveExecutionAvailable: false
+      mode: (await this.env.DB.prepare("SELECT value FROM risk_configuration WHERE key='mode' AND enabled=1").first<{value:string}>())?.value ?? "observe",
+      liveExecutionAvailable: false,
+      paperExecutionAvailable: true
     };
   }
 
