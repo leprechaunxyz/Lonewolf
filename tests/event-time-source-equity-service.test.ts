@@ -35,7 +35,7 @@ const snapshot:BirdeyeWalletNetWorthSnapshot={walletAddress:"trader",checkpointA
  {mint:"USDC",quantity:50,priceUsdAtCheckpoint:1,valueUsd:50},
  {mint:"SOLMINT",quantity:2,priceUsdAtCheckpoint:5,valueUsd:10}
 ],holdingsComplete:true,provider:"birdeye"};
-function service(db:D1QueryBinding,complete=true){
+function makeService(db:D1QueryBinding,complete=true){
  const netWorth={getHourlyNetWorthUsd:vi.fn().mockResolvedValue({...snapshot,holdingsComplete:complete})};
  const prices={getHistoricalPriceUsd:vi.fn(async(mint:string,time:number)=>({mint,requestedAt:time,priceUsd:mint==="USDC"?1:mint==="TOKEN"?2:6,provider:"birdeye"} as BirdeyeHistoricalPrice))};
  return {service:new BirdeyeEventTimeSourceEquityService(db,netWorth,prices),netWorth,prices};
@@ -43,7 +43,7 @@ function service(db:D1QueryBinding,complete=true){
 const request={walletAddress:"trader",quoteMint:"USDC",signature:"signature",eventTime,maxCheckpointAgeSeconds:3600};
 describe("Birdeye event-time source equity",()=>{
  it("reprices checkpoint holdings at the source event time and caches immutable results",async()=>{
-  const memory=memoryDb(),{service,netWorth,prices}=service(memory.db);
+  const memory=memoryDb(),{service,netWorth,prices}=makeService(memory.db);
   const result=await service.resolve(request,1_700_000_200);
   expect(result).toMatchObject({walletAddress:"trader",quoteMint:"USDC",signature:"signature",checkpointAt,checkpointAgeSeconds:eventTime-checkpointAt,totalValueUsd:82,quotePriceUsd:1,equityQuote:82,assetCount:3,resolution:"hourly_balances_repriced_at_event"});
   expect(prices.getHistoricalPriceUsd).toHaveBeenCalledTimes(3);
@@ -54,17 +54,17 @@ describe("Birdeye event-time source equity",()=>{
   expect(memory.holdings.size).toBe(3);
  });
  it("fails closed on incomplete holdings and over-age hourly checkpoints",async()=>{
-  const memory=memoryDb(),incomplete=service(memory.db,false);
+  const memory=memoryDb(),incomplete=makeService(memory.db,false);
   await expect(incomplete.service.resolve(request,1_700_000_200)).rejects.toThrow("inventory is incomplete");
   expect(incomplete.prices.getHistoricalPriceUsd).not.toHaveBeenCalled();
-  const stale=service(memoryDb().db);
+  const stale=makeService(memoryDb().db);
   await expect(stale.service.resolve({...request,maxCheckpointAgeSeconds:60},1_700_000_200)).rejects.toThrow("maximum age");
   expect(stale.netWorth.getHourlyNetWorthUsd).not.toHaveBeenCalled();
  });
  it("rejects conflicting cached event-time equity",async()=>{
   const memory=memoryDb();
   memory.events.set("trader|USDC|signature",{event_time:eventTime+1,checkpoint_at:checkpointAt,total_value_usd:82,quote_price_usd:1,equity_quote:122,asset_count:3});
-  const {service,netWorth}=service(memory.db);
+  const {service,netWorth}=makeService(memory.db);
   await expect(service.resolve(request,1_700_000_200)).rejects.toThrow("corrupt or conflicts");
   expect(netWorth.getHourlyNetWorthUsd).not.toHaveBeenCalled();
  });
