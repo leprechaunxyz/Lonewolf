@@ -161,8 +161,16 @@ export class LoneWolfEngine {
       await this.state.storage.put("lastError",error instanceof Error?error.message:"Unknown engine error");
     }
     if (await this.state.storage.get<boolean>("active")) {
-      const mode=await this.env.DB.prepare("SELECT value FROM risk_configuration WHERE key='mode' AND enabled=1").first<{value:string}>();
-      await this.state.storage.setAlarm(Date.now()+(mode?.value==="paper"?60_000:15*60_000));
+      let nextDelayMs=15*60_000;
+      try{
+        const mode=await this.env.DB.prepare("SELECT value FROM risk_configuration WHERE key='mode' AND enabled=1").first<{value:string}>();
+        if(mode?.value==="paper")nextDelayMs=60_000;
+        await this.state.storage.delete("lastScheduleError");
+      }catch(error){
+        // Keep the observe-mode interval as a safe fallback when D1 cannot provide the mode.
+        await this.state.storage.put("lastScheduleError",error instanceof Error?error.message:"Unable to read engine mode for next alarm");
+      }
+      await this.state.storage.setAlarm(Date.now()+nextDelayMs);
     }
   }
 
@@ -183,6 +191,7 @@ export class LoneWolfEngine {
       lastPaperSignalError: await this.state.storage.get<string>("lastPaperSignalError") ?? null,
       lastPaperRiskMarkError: await this.state.storage.get<string>("lastPaperRiskMarkError") ?? null,
       lastError: await this.state.storage.get<string>("lastError") ?? null,
+      lastScheduleError: await this.state.storage.get<string>("lastScheduleError") ?? null,
       mode: (await this.env.DB.prepare("SELECT value FROM risk_configuration WHERE key='mode' AND enabled=1").first<{value:string}>())?.value ?? "observe",
       liveExecutionAvailable: false,
       paperExecutionAvailable: false
