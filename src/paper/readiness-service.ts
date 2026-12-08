@@ -13,11 +13,13 @@ export interface PaperReadinessReport {
 export async function evaluatePaperReadiness(
  db:D1QueryBinding,environment:PaperReadinessEnvironment
 ):Promise<PaperReadinessReport>{
- const [settingsResult,wallets,followed,riskStates]=await Promise.all([
+ const [settingsResult,wallets,followed,riskStates,baseline,fills]=await Promise.all([
   db.prepare("SELECT key,value,enabled FROM risk_configuration").all<SettingRow>(),
   db.prepare("SELECT COUNT(*) AS count FROM wallet_watchlist WHERE status='active'").first<CountRow>(),
   db.prepare("SELECT COUNT(*) AS count FROM trader_profiles WHERE status='following' AND qualification_status='qualified'").first<CountRow>(),
-  db.prepare("SELECT COUNT(*) AS count FROM trader_risk_state WHERE history_complete=1 AND disqualified=0").first<CountRow>()
+  db.prepare("SELECT COUNT(*) AS count FROM trader_risk_state WHERE history_complete=1 AND disqualified=0").first<CountRow>(),
+  db.prepare("SELECT quote_mint,initial_capital_quote FROM paper_runtime_baseline WHERE singleton_id=1").first<{quote_mint:string;initial_capital_quote:number}>(),
+  db.prepare("SELECT COUNT(*) AS count FROM paper_fills").first<CountRow>()
  ]);
  const rows=settingsResult.results??[],settings=new Map(rows.map(row=>[row.key,row]));
  const required=["base_quote_mint","paper_initial_capital_quote","paper_max_quote_age_ms","paper_simulated_slippage_bps","paper_fee_bps","paper_fixed_fee_quote","paper_max_price_impact_fraction","paper_source_equity_max_checkpoint_age_seconds","max_daily_loss_quote","max_portfolio_drawdown_fraction","max_total_open_exposure_quote","max_token_exposure_quote","max_trader_exposure_quote","max_position_exposure_quote","minimum_operating_reserve_quote","require_verified_tokens","minimum_token_organic_score","minimum_token_liquidity_usd","require_mint_authority_disabled","require_freeze_authority_disabled","maximum_top_holders_percentage","reject_provider_suspicious_flag","reject_transfer_fee_enabled","reject_mutable_metadata"];
@@ -32,6 +34,9 @@ export async function evaluatePaperReadiness(
  if(counts.activeWallets===0)blockers.push("no_active_source_wallets");
  if(counts.qualifiedFollowedTraders===0)blockers.push("no_qualified_followed_traders");
  if(counts.completeRiskStates===0)blockers.push("no_complete_lifetime_risk_states");
+ const configuredQuote=settings.get("base_quote_mint")?.value,configuredCapital=Number(settings.get("paper_initial_capital_quote")?.value);
+ if((fills?.count??0)>0&&!baseline)blockers.push("paper_runtime_baseline_missing_after_fills");
+ if(baseline&&(baseline.quote_mint!==configuredQuote||baseline.initial_capital_quote!==configuredCapital))blockers.push("paper_runtime_baseline_mismatch");
  const paused=await db.prepare("SELECT value FROM app_settings WHERE key='trading_paused'").first<{value:string}>();
  if(paused?.value!=="0")blockers.push("global_stop_engaged_new_buys_paused");
  return {ready:blockers.length===0,blockers,missingSettings,counts,mode};
