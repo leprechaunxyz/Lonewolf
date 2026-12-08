@@ -353,7 +353,8 @@ export default {
       if (request.method === "POST" && url.pathname === "/api/control/resume") {
         const body = await request.json() as { confirmation?: string };
         if (body.confirmation !== "RESUME LONE WOLF") return json({ error: "Explicit confirmation phrase required" }, 400);
-        await env.DB.batch([
+        const transactionalDb=env.DB as typeof env.DB & {batch:(statements:Array<ReturnType<typeof env.DB.prepare>>)=>Promise<unknown[]>};
+        await transactionalDb.batch([
           env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('trading_paused','0',datetime('now')) ON CONFLICT(key) DO UPDATE SET value='0',updated_at=datetime('now')"),
           env.DB.prepare("INSERT INTO audit_log(actor,action,details_json) VALUES(?,?,?)").bind("operator","GLOBAL_STOP_CLEARED",JSON.stringify({liveExecutionAvailable:false}))
         ]);
