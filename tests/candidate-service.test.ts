@@ -11,13 +11,13 @@ const settings=[
  ["minimum_win_rate","0.6"],["minimum_profit_factor","1.2"],["maximum_drawdown_fraction","0.3"]
 ].map(([key,value])=>({key,value}));
 
-function makeDb(configured=true,riskState:any={history_complete:1,disqualified:0,disqualification_reasons:"[]"},performanceAgeSeconds=0){
+function makeDb(configured=true,riskState:any={history_complete:1,disqualified:0,disqualification_reasons:"[]"},performanceAgeSeconds=0,valuationComplete=1){
  const writes:Array<{sql:string;values:unknown[]}>=[],windowEnd=Math.floor(Date.now()/1000)-performanceAgeSeconds,performance={wallet_address:"wallet",quote_mint:quote,window_start:windowEnd-5*24*60*60,window_end:windowEnd,completed_trades:10,wins:7,losses:3,win_rate:0.7,gross_pnl_quote:15,net_pnl_quote:12,fees_quote:3,profit_factor:2,max_drawdown_quote:2,max_drawdown_fraction:0.1,consecutive_losses:0,average_return_fraction:0.15};
  const db={prepare:(sql:string)=>{
   let values:unknown[]=[];const stmt={
    bind(...args:unknown[]){values=args;return stmt;},
    async all(){if(sql.includes("wallet_watchlist"))return {results:[{wallet_address:"wallet"}]};if(sql.includes("risk_configuration"))return {results:configured?settings:[]};return {results:[]};},
-   async first(){if(sql.includes("trader_risk_state"))return riskState;return configured?performance:null;},
+   async first(){if(sql.includes("trader_base_quote_risk_state"))return riskState;return configured?performance:null;},
    async run(){writes.push({sql,values});return {meta:{changes:1}};}
   };return stmt;
  }} as unknown as D1QueryBinding;
@@ -59,5 +59,13 @@ describe("refreshCandidateProfiles",()=>{
   const result=await refreshCandidateProfiles(db);
   expect(result.unscored).toBe(1);
   expect(writes.some(w=>w.sql.includes("performance_snapshot_stale"))).toBe(true);
+ });
+
+ it("does not score a wallet when any quote asset lacks historical conversion coverage",async()=>{
+  const {db,writes}=makeDb(true,{history_complete:1,disqualified:0,disqualification_reasons:"[]"},0,0);
+  const result=await refreshCandidateProfiles(db);
+  expect(result.unscored).toBe(1);
+  const update=writes.find(w=>w.sql.includes("cross_quote_valuation_incomplete"));
+  expect(update).toBeDefined();
  });
 });
