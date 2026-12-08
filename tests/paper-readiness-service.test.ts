@@ -9,10 +9,13 @@ const settings=[
  {key:"paper_fixed_fee_quote",value:"0",enabled:1},{key:"paper_max_price_impact_fraction",value:"0.02",enabled:1}
 ];
 function database(rows:any[]=settings,counts:{activeWallets:number;qualifiedFollowedTraders:number;completeRiskStates:number;sourceDataReadyFollowed?:number}={activeWallets:0,qualifiedFollowedTraders:0,completeRiskStates:0},baseline:any=null,fills=0){
+ const statements:string[]=[];
  const db={prepare:(sql:string)=>{
-  const stmt:any={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:rows}),first:vi.fn().mockImplementation(async()=>sql.includes("paper_runtime_baseline")?baseline:sql.includes("paper_fills")?{count:fills}:sql.includes("JOIN trader_base_quote_performance")?{count:counts.sourceDataReadyFollowed??counts.completeRiskStates}:{count:sql.includes("wallet_watchlist")?counts.activeWallets:sql.includes("JOIN trader_base_quote_risk_state")?counts.completeRiskStates:sql.includes("trader_profiles")?counts.qualifiedFollowedTraders:counts.completeRiskStates})};
+  statements.push(sql);
+  const stmt:any={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:rows}),first:vi.fn().mockImplementation(async()=>sql.includes("paper_runtime_baseline")?baseline:sql.includes("paper_fills")?{count:fills}:sql.includes("JOIN trader_base_quote_performance")?{count:counts.sourceDataReadyFollowed??counts.completeRiskStates}:sql.includes("JOIN trader_base_quote_risk_state")?{count:counts.completeRiskStates}:sql.includes("FROM trader_profiles")?{count:counts.qualifiedFollowedTraders}:sql.includes("FROM wallet_watchlist")?{count:counts.activeWallets}:{count:counts.completeRiskStates})};
   return stmt;
- }} as unknown as D1QueryBinding;
+ }} as unknown as D1QueryBinding & {queries:string[]};
+ (db as any).queries=statements;
  return db;
 }
 const completePaperSettings=[
@@ -87,6 +90,14 @@ describe("paper readiness diagnostics",()=>{
  it("blocks readiness when the engine reports recent pipeline errors",async()=>{
   const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true,enginePipelineHealthy:false});
   expect(report.blockers).toContain("engine_pipeline_has_recent_errors");
+ });
+ it("counts only currently active watchlist followers on the configured base quote",async()=>{
+  const db=database(settings,{activeWallets:1,qualifiedFollowedTraders:1,completeRiskStates:1,sourceDataReadyFollowed:1});
+  await evaluatePaperReadiness(db,{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true,enginePipelineHealthy:true});
+  const queries=(db as any).queries as string[];
+  const followerQueries=queries.filter(sql=>sql.includes("FROM trader_profiles"));
+  expect(followerQueries.length).toBe(3);
+  expect(followerQueries.every(sql=>sql.includes("JOIN wallet_watchlist w")&&sql.includes("w.status='active'")&&sql.includes("key='base_quote_mint'"))).toBe(true);
  });
  it("blocks readiness when qualified followers have stale or incomplete source data",async()=>{
   const report=await evaluatePaperReadiness(database(settings,{activeWallets:2,qualifiedFollowedTraders:2,completeRiskStates:2,sourceDataReadyFollowed:1}),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true,enginePipelineHealthy:true});
