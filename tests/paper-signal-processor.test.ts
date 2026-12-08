@@ -1,6 +1,5 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
-const buildRisk=vi.fn();
-const executeCopy=vi.fn();
+const {buildRisk,executeCopy}=vi.hoisted(()=>({buildRisk:vi.fn(),executeCopy:vi.fn()}));
 vi.mock("../src/paper/risk-snapshot-service.js",()=>({buildPaperRiskSnapshot:buildRisk}));
 vi.mock("../src/paper/copy-execution-service.js",()=>({executePaperCopyPlan:executeCopy}));
 import {processPaperCopySignals} from "../src/paper/signal-processor.js";
