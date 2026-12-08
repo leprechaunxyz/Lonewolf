@@ -10,7 +10,7 @@ const nowSeconds=1_700_000_200;
 function event(side:"buy"|"sell"="buy"):WalletActivityEvent{
  return {eventId:"signature:0",signature:"signature",slot:100,eventIndex:0,blockTime:1_700_000_100,walletAddress:"trader",classification:"swap_trade",tokenMint:"TOKEN",side,tokenAmount:2,quoteMint:"USDC",quoteAmount:100,feeQuoteAmount:0};
 }
-function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any;traderStatus?:string;qualificationStatus?:string|null;earlierUnprocessed?:boolean;stopOnSecondRead?:boolean}={}){
+function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[];fillExists?:any;traderStatus?:string;qualificationStatus?:string|null;earlierUnprocessed?:boolean;stopOnSecondRead?:boolean;terminalOrder?:any}={}){
  const calls:Array<{sql:string;args:unknown[]}>=[];
  const prepared:string[]=[];
  const row=options.event??event();
@@ -27,6 +27,7 @@ function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;
     if(sql.includes("FROM ingestion_events")&&sql.includes("slot<?"))return options.earlierUnprocessed?{event_id:"earlier-event"} as T:null;
     if(sql.includes("FROM paper_signal_attempts"))return (options.attempt??null) as T|null;
     if(sql.includes("FROM paper_fills"))return (options.fillExists??null) as T|null;
+    if(sql.includes("FROM paper_orders"))return (options.terminalOrder??null) as T|null;
     if(sql.includes("FROM trader_base_quote_risk_state"))return {history_complete:1,disqualified:row.side==="sell"?1:0} as T;
     if(sql.includes("FROM wallet_history_integrity"))return null;
     if(sql.includes("FROM position_integrity"))return null;
@@ -71,6 +72,14 @@ describe("paper source signal processor",()=>{
   const memory=database({stopOnSecondRead:true});
   const result=await processPaperCopySignals({db:memory.db,context:context(),sourceEquity,nowMs:nowSeconds*1000});
   expect(result).toMatchObject({enabled:true,scanned:1,skipped:1,filled:0,retried:0});
+  expect(mocks.executeCopy).not.toHaveBeenCalled();
+  expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(true);
+ });
+ it("permanently skips a source event whose earlier paper order was cancelled during restart recovery",async()=>{
+  const memory=database({terminalOrder:{status:"cancelled",rejection_reason:"restart_reconciliation_cancelled_unfilled_order"}});
+  const result=await processPaperCopySignals({db:memory.db,context:context(),sourceEquity,nowMs:nowSeconds*1000});
+  expect(result).toMatchObject({enabled:true,scanned:1,skipped:1,filled:0,retried:0});
+  expect(sourceEquity.resolve).not.toHaveBeenCalled();
   expect(mocks.executeCopy).not.toHaveBeenCalled();
   expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(true);
  });
