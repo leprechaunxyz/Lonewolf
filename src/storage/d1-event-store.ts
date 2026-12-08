@@ -16,10 +16,10 @@ export class D1EventStore {
 
   async saveEvent(provider: string, event: WalletActivityEvent): Promise<"inserted" | "duplicate"> {
     const result = await this.db.prepare(
-      "INSERT OR IGNORE INTO ingestion_events(event_id,provider,signature,slot,event_index,classification,payload_json,processed) VALUES(?,?,?,?,?,?,?,0)"
+      "INSERT OR IGNORE INTO ingestion_events(event_id,provider,signature,slot,event_index,classification,payload_json,processed,wallet_address) VALUES(?,?,?,?,?,?,?,0,?)"
     ).bind(
       event.eventId, provider, event.signature, event.slot, event.eventIndex,
-      event.classification, JSON.stringify(event)
+      event.classification, JSON.stringify(event), event.walletAddress
     ).run();
     return (result.meta?.changes ?? 0) > 0 ? "inserted" : "duplicate";
   }
