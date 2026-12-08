@@ -16,7 +16,16 @@ const configRows=[
  {key:"max_token_exposure_quote",value:"100",enabled:1},
  {key:"max_trader_exposure_quote",value:"200",enabled:1},
  {key:"max_position_exposure_quote",value:"50",enabled:1},
- {key:"minimum_operating_reserve_quote",value:"100",enabled:1}
+ {key:"minimum_operating_reserve_quote",value:"100",enabled:1},
+ {key:"require_verified_tokens",value:"true",enabled:1},
+ {key:"minimum_token_organic_score",value:"60",enabled:1},
+ {key:"minimum_token_liquidity_usd",value:"50000",enabled:1},
+ {key:"require_mint_authority_disabled",value:"true",enabled:1},
+ {key:"require_freeze_authority_disabled",value:"true",enabled:1},
+ {key:"maximum_top_holders_percentage",value:"25",enabled:1},
+ {key:"reject_provider_suspicious_flag",value:"true",enabled:1},
+ {key:"reject_transfer_fee_enabled",value:"true",enabled:1},
+ {key:"reject_mutable_metadata",value:"true",enabled:1}
 ];
 function database(mode:string){
  return {prepare:(sql:string)=>{
