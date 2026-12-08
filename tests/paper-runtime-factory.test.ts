@@ -54,10 +54,14 @@ describe("paper runtime factory",()=>{
   await expect(createPaperRuntimeContext(database("observe"))).rejects.toThrow("explicit paper operating mode");
  });
  it("restores the durable paper ledger and creates quote-only clients in paper mode",async()=>{
-  const context=await createPaperRuntimeContext(database("paper"),undefined,"birdeye-secret");
+  const context=await createPaperRuntimeContext(database("paper"),"jupiter-secret","birdeye-secret");
   expect(context.configuration.quoteMint).toBe(configRows[0]!.value);
   expect(context.runtime.executor.snapshot().cashByMint[configRows[0]!.value]).toBe(1000);
   expect(context.runtime.poisoned).toBe(false);
   expect(context.tokenSafety).toBeDefined();
+ });
+
+ it("requires the Jupiter API key before initializing paper quote clients",async()=>{
+  await expect(createPaperRuntimeContext(database("paper"),undefined,"birdeye-secret")).rejects.toThrow("JUPITER_API_KEY");
  });
 });
