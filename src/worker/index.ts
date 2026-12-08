@@ -61,7 +61,7 @@ export default {
       });
     }
     if (request.method === "GET" && url.pathname === "/api/health") {
-      return json({ ok: true, service: "lonewolf-api", mode: "observe", liveExecutionAvailable: false, paperExecutionAvailable: false, setup: { adminTokenConfigured: Boolean(env.ADMIN_TOKEN), heliusKeyConfigured: Boolean(env.HELIUS_API_KEY), d1Bound: Boolean(env.DB), durableEngineBound: Boolean(env.ENGINE) } });
+      return json({ ok: true, service: "lonewolf-api", mode: "observe", liveExecutionAvailable: false, paperExecutionAvailable: false, setup: { adminTokenConfigured: Boolean(env.ADMIN_TOKEN), heliusKeyConfigured: Boolean(env.HELIUS_API_KEY), birdeyeKeyConfigured: Boolean(env.BIRDEYE_API_KEY), d1Bound: Boolean(env.DB), durableEngineBound: Boolean(env.ENGINE) } });
     }
     if (!url.pathname.startsWith("/api/")) return json({ error: "Not found" }, 404);
     const auth = await authorize(request, env);
