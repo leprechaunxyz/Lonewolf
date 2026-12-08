@@ -26,6 +26,10 @@ export async function executePersistentPaperOrder(
  if(runtime.poisoned)throw new Error("Paper runtime is halted after a persistence/replay failure: "+(runtime.poisonReason??"restart required"));
  const order=await runtime.store.createOrder(request.idempotencyKey,traderAddress,request);
  if(order.status==="filled"){
+  if(!runtime.executor.snapshot().fills.some(fill=>fill.idempotencyKey===request.idempotencyKey)){
+   try{await restoreExecutorFromDurableLedger(runtime);}
+   catch(error){runtime.poisoned=true;runtime.poisonReason=error instanceof Error?error.message:"filled order recovery failed";throw new Error("Paper runtime halted: filled order is missing from the in-memory ledger and durable replay failed");}
+  }
   try{return runtime.executor.execute(request);}
   catch(error){runtime.poisoned=true;runtime.poisonReason=error instanceof Error?error.message:"filled order replay failed";throw new Error("Paper runtime halted: persisted fill does not match the in-memory ledger");}
  }
