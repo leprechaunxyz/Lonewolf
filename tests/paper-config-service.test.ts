@@ -1,0 +1,34 @@
+import {describe,expect,it,vi} from "vitest";
+import {loadPaperRuntimeConfiguration} from "../src/paper/config-service.js";
+import type {PaperD1Database} from "../src/storage/d1-paper-store.js";
+const rows=[
+ {key:"base_quote_mint",value:"So11111111111111111111111111111111111111112",enabled:1},
+ {key:"paper_initial_capital_quote",value:"1000",enabled:1},
+ {key:"paper_max_quote_age_ms",value:"5000",enabled:1},
+ {key:"paper_simulated_slippage_bps",value:"75",enabled:1},
+ {key:"paper_fee_bps",value:"20",enabled:1},
+ {key:"paper_fixed_fee_quote",value:"0.001",enabled:1},
+ {key:"paper_max_price_impact_fraction",value:"0.02",enabled:1}
+];
+function database(resultRows:any[]){
+ const db={prepare:vi.fn(()=>({bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:resultRows})}))} as unknown as PaperD1Database;
+ return db;
+}
+describe("paper runtime configuration",()=>{
+ it("loads explicit capital, quote, fees, slippage and quote limits",async()=>{
+  const config=await loadPaperRuntimeConfiguration(database(rows));
+  expect(config).toEqual({
+   quoteMint:rows[0]!.value,initialCash:{[rows[0]!.value]:1000},
+   execution:{maxQuoteAgeMs:5000,simulatedSlippageBps:75,feeBps:20,fixedFeeQuote:0.001,maxPriceImpactFraction:0.02}
+  });
+ });
+ it("refuses to start when any required setting is missing or disabled",async()=>{
+  await expect(loadPaperRuntimeConfiguration(database(rows.slice(0,-1)))).rejects.toThrow("incomplete or disabled");
+  const disabled=rows.map(r=>r.key==="paper_fee_bps"?{...r,enabled:0}:r);
+  await expect(loadPaperRuntimeConfiguration(database(disabled))).rejects.toThrow("paper_fee_bps");
+ });
+ it("rejects corrupt stored values instead of applying defaults",async()=>{
+  const invalid=rows.map(r=>r.key==="paper_max_quote_age_ms"?{...r,value:"999999"}:r);
+  await expect(loadPaperRuntimeConfiguration(database(invalid))).rejects.toThrow("failed validation");
+ });
+});
