@@ -62,6 +62,8 @@ export function analyzeRollingPerformance(
       if (!Number.isFinite(value)) throw new RangeError(key + " must be finite");
     }
     if (trade.entryNotionalQuote <= 0 || trade.feesQuote < 0) throw new RangeError("Trade notional must be positive and fees non-negative");
+    const expectedNet=trade.grossPnlQuote-trade.feesQuote;
+    if(Math.abs(trade.netPnlQuote-expectedNet)>1e-8*Math.max(1,Math.abs(trade.netPnlQuote),Math.abs(expectedNet)))throw new RangeError("Trade net PnL does not reconcile with gross PnL and fees");
   }
 
   let grossPnlQuote = 0;
