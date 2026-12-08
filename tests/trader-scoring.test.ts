@@ -34,6 +34,7 @@ describe("trader scoring", () => {
     expect(()=>scoreTraderCandidate({...performance,feesQuote:-1},weights,targets)).toThrow(/feesQuote must be non-negative/);
     expect(()=>scoreTraderCandidate({...performance,maxDrawdownQuote:-1},weights,targets)).toThrow(/maxDrawdownQuote must be non-negative/);
     expect(()=>scoreTraderCandidate({...performance,grossPnlQuote:100,netPnlQuote:110},weights,targets)).toThrow(/cannot exceed grossPnlQuote/);
+    expect(()=>scoreTraderCandidate({...performance,netPnlQuote:139},weights,targets)).toThrow(/does not reconcile with gross PnL and fees/);
     expect(()=>scoreTraderCandidate({...performance,consecutiveLosses:6},weights,targets)).toThrow(/cannot exceed losses/);
   });
   it("ranks by score with deterministic address tie-break", () => {
