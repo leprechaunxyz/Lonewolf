@@ -21,7 +21,7 @@ describe("normalizeHeliusTransaction", () => {
     expect(result.event).toMatchObject({
       classification: "swap_trade", side: "buy", tokenMint: "TOKEN",
       tokenAmount: 100, quoteMint: "USDC", quoteAmount: 50, feeQuoteAmount: 0.02,
-      eventId: "signature-1:2"
+      eventId: "signature-1:2:wallet"
     });
   });
 
