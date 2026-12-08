@@ -49,6 +49,9 @@ function assertRequiredSchema(schema){
  const required=["app_settings","audit_log","historical_event_time_equity","historical_portfolio_equity","historical_token_prices","historical_wallet_holdings","historical_wallet_snapshot_meta","ingestion_checkpoints","ingestion_events","market_price_snapshots","paper_fills","paper_orders","paper_portfolio_state","paper_runtime_baseline","paper_signal_attempts","position_integrity","positions","profit_sweeps","risk_configuration","trade_ledger","trader_base_quote_performance","trader_base_quote_risk_state","trader_portfolio_snapshots","trader_profiles","trader_quote_performance","trader_risk_state","wallet_discovery_evidence","wallet_discovery_state","wallet_history_integrity","wallet_watchlist","webhook_inbox"];
  const missing=required.filter(name=>!tables.has(name));
  if(missing.length)throw new Error("Refusing deployment: required D1 tables are missing: "+missing.join(", "));
+ const performanceTable=(schema?.result?.[0]?.results||[]).find(row=>row.name==="trader_base_quote_performance");
+ const definition=String(performanceTable?.sql||"").replace(/\s+/g," ").toLowerCase();
+ if(!definition.includes("max_drawdown_fraction real not null default 0 check (max_drawdown_fraction >= 0)")||definition.includes("max_drawdown_fraction <= 1"))throw new Error("Refusing deployment: trader_base_quote_performance still caps drawdown fractions at 100%; apply migration 0019.");
 }
 
 const settingsPath="/accounts/"+accountId+"/workers/scripts/"+workerName+"/settings";
@@ -65,7 +68,7 @@ const mode=rows.find(row=>row.key==="mode")?.value||"observe";
 const paused=rows.find(row=>row.key==="trading_paused")?.value;
 const liveEnabled=rows.find(row=>row.key==="live_trading_enabled")?.value;
 if(mode!=="observe"||paused!=="1"||liveEnabled!=="0")throw new Error("Refusing deployment: production must be in observe mode, global stop engaged, and live_trading_enabled=0.");
-const schema=await api(d1Path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sql:"SELECT name FROM sqlite_master WHERE type='table'"})});
+const schema=await api(d1Path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sql:"SELECT name,sql FROM sqlite_master WHERE type='table'"})});
 assertRequiredSchema(schema);
 
 const before=await api(settingsPath);
