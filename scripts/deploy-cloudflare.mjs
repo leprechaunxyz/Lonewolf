@@ -38,10 +38,10 @@ function assertObservability(settings){
  if(!o?.enabled||!o?.redact_query_string||!o?.logs?.enabled||!o?.logs?.persist)throw new Error("Refusing deployment: expected Worker observability and query-string redaction are not enabled.");
 }
 
-function assertRequiredSecrets(settings){
- const bindings=settings?.result?.bindings||[];
+function assertRequiredSecrets(response){
+ const secrets=Array.isArray(response?.result)?response.result:[];
  const required=["ADMIN_TOKEN","HELIUS_API_KEY","JUPITER_API_KEY","BIRDEYE_API_KEY"];
- const missing=required.filter(name=>!bindings.some(binding=>binding.name===name&&binding.type==="secret_text"));
+ const missing=required.filter(name=>!secrets.some(secret=>secret.name===name&&secret.type==="secret_text"));
  if(missing.length)throw new Error("Refusing deployment: required Worker secrets are missing: "+missing.join(", "));
 }
 function assertRequiredSchema(schema){
@@ -69,7 +69,8 @@ assertRequiredSchema(schema);
 
 const before=await api(settingsPath);
 assertExistingBindings(before);
-assertRequiredSecrets(before);
+const secretsBefore=await api(secretsPath);
+assertRequiredSecrets(secretsBefore);
 const observabilityBefore=await api(scriptSettingsPath);
 assertObservability(observabilityBefore);
 
@@ -84,7 +85,8 @@ for(const path of files){
 const uploaded=await api("/accounts/"+accountId+"/workers/scripts/"+workerName+"/content",{method:"PUT",body:form});
 const after=await api(settingsPath);
 assertExistingBindings(after);
-assertRequiredSecrets(after);
+const secretsAfter=await api(secretsPath);
+assertRequiredSecrets(secretsAfter);
 const observabilityAfter=await api(scriptSettingsPath);
 assertObservability(observabilityAfter);
 
