@@ -1,0 +1,131 @@
+export type PaperSide = "buy" | "sell";
+export interface PaperOrderRequest {
+  idempotencyKey: string;
+  side: PaperSide;
+  tokenMint: string;
+  quoteMint: string;
+  tokenQuantity: number;
+  referencePriceQuote: number;
+  quoteTimestamp: number;
+  now: number;
+  maxQuoteAgeMs: number;
+  simulatedSlippageBps: number;
+  feeQuote: number;
+}
+export interface PaperFill {
+  idempotencyKey: string;
+  side: PaperSide;
+  tokenMint: string;
+  quoteMint: string;
+  tokenQuantity: number;
+  executionPriceQuote: number;
+  notionalQuote: number;
+  feeQuote: number;
+  realizedPnlQuote: number;
+  filledAt: number;
+  mode: "paper";
+}
+export interface PaperPosition {
+  tokenMint: string;
+  quoteMint: string;
+  quantity: number;
+  costBasisQuote: number;
+  averageCostQuote: number;
+}
+export interface PaperPortfolioSnapshot {
+  cashByMint: Record<string, number>;
+  positions: PaperPosition[];
+  realizedPnlByQuoteMint: Record<string, number>;
+  fills: PaperFill[];
+}
+
+/** Deterministic simulation only. This class has no RPC, wallet, or signing capability. */
+export class PaperExecutor {
+  private readonly cash = new Map<string, number>();
+  private readonly positions = new Map<string, PaperPosition>();
+  private readonly realized = new Map<string, number>();
+  private readonly fills = new Map<string, PaperFill>();
+
+  constructor(initialCash: Record<string, number>) {
+    for (const [mint, amount] of Object.entries(initialCash)) {
+      if (!mint || !Number.isFinite(amount) || amount < 0) throw new RangeError("Initial cash balances must be finite and non-negative");
+      this.cash.set(mint, amount);
+    }
+  }
+
+  execute(request: PaperOrderRequest): PaperFill {
+    const prior = this.fills.get(request.idempotencyKey);
+    if (prior) return { ...prior };
+    validateRequest(request);
+    if (request.now < request.quoteTimestamp || request.now - request.quoteTimestamp > request.maxQuoteAgeMs) {
+      throw new Error("Price quote is stale or from the future");
+    }
+    if (request.simulatedSlippageBps > 10_000) throw new RangeError("simulatedSlippageBps cannot exceed 10000");
+
+    const slippage = request.simulatedSlippageBps / 10_000;
+    const executionPriceQuote = request.referencePriceQuote * (request.side === "buy" ? 1 + slippage : 1 - slippage);
+    if (executionPriceQuote <= 0) throw new RangeError("Simulated execution price must be positive");
+    const notionalQuote = request.tokenQuantity * executionPriceQuote;
+    const key = request.tokenMint + ":" + request.quoteMint;
+    const current = this.positions.get(key) ?? {
+      tokenMint: request.tokenMint, quoteMint: request.quoteMint,
+      quantity: 0, costBasisQuote: 0, averageCostQuote: 0
+    };
+    let realizedPnlQuote = 0;
+
+    if (request.side === "buy") {
+      const required = notionalQuote + request.feeQuote;
+      const available = this.cash.get(request.quoteMint) ?? 0;
+      if (required > available + 1e-12) throw new Error("Insufficient paper cash balance");
+      this.cash.set(request.quoteMint, available - required);
+      const costBasisQuote = current.costBasisQuote + required;
+      const quantity = current.quantity + request.tokenQuantity;
+      this.positions.set(key, {
+        ...current, quantity, costBasisQuote, averageCostQuote: costBasisQuote / quantity
+      });
+    } else {
+      if (request.tokenQuantity > current.quantity + 1e-12) throw new Error("Paper sell exceeds open position");
+      const releasedCost = current.averageCostQuote * request.tokenQuantity;
+      realizedPnlQuote = notionalQuote - request.feeQuote - releasedCost;
+      const quantity = Math.max(0, current.quantity - request.tokenQuantity);
+      const costBasisQuote = quantity * current.averageCostQuote;
+      this.positions.set(key, {
+        ...current, quantity, costBasisQuote, averageCostQuote: quantity > 0 ? current.averageCostQuote : 0
+      });
+      this.cash.set(request.quoteMint, (this.cash.get(request.quoteMint) ?? 0) + notionalQuote - request.feeQuote);
+      this.realized.set(request.quoteMint, (this.realized.get(request.quoteMint) ?? 0) + realizedPnlQuote);
+    }
+
+    const fill: PaperFill = {
+      idempotencyKey: request.idempotencyKey,
+      side: request.side, tokenMint: request.tokenMint, quoteMint: request.quoteMint,
+      tokenQuantity: request.tokenQuantity, executionPriceQuote, notionalQuote,
+      feeQuote: request.feeQuote, realizedPnlQuote, filledAt: request.now, mode: "paper"
+    };
+    this.fills.set(request.idempotencyKey, fill);
+    return { ...fill };
+  }
+
+  snapshot(): PaperPortfolioSnapshot {
+    return {
+      cashByMint: Object.fromEntries(this.cash),
+      positions: [...this.positions.values()].map((position) => ({ ...position })),
+      realizedPnlByQuoteMint: Object.fromEntries(this.realized),
+      fills: [...this.fills.values()].map((fill) => ({ ...fill }))
+    };
+  }
+}
+
+function validateRequest(request: PaperOrderRequest): void {
+  if (!request.idempotencyKey || !request.tokenMint || !request.quoteMint) throw new Error("Order identity fields are required");
+  for (const [key, value] of Object.entries({
+    tokenQuantity: request.tokenQuantity, referencePriceQuote: request.referencePriceQuote,
+    quoteTimestamp: request.quoteTimestamp, now: request.now, maxQuoteAgeMs: request.maxQuoteAgeMs,
+    simulatedSlippageBps: request.simulatedSlippageBps, feeQuote: request.feeQuote
+  })) {
+    if (!Number.isFinite(value) || value < 0) throw new RangeError(key + " must be finite and non-negative");
+  }
+  if (request.tokenQuantity <= 0 || request.referencePriceQuote <= 0 || request.maxQuoteAgeMs <= 0) {
+    throw new RangeError("Quantity, reference price, and quote age limit must be positive");
+  }
+}
