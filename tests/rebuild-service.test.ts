@@ -76,4 +76,27 @@ describe("rebuildWalletPositions",()=>{
   expect(risk?.values[6]).toBe(1);
   expect(risk?.values[7]).toContain("profit_protection_giveback");
  });
+
+ it("normalizes completed cycles and lifetime risk into the configured base quote",async()=>{
+  const nowSeconds=Math.floor(Date.now()/1000);
+  const events=[
+   event("cross-buy","TOKEN-X","buy",1,10,100,{quoteMint:"SOL",blockTime:nowSeconds-120}),
+   event("cross-sell","TOKEN-X","sell",2,10,150,{quoteMint:"SOL",blockTime:nowSeconds-60})
+  ];
+  const {db,calls}=dbFor(events);
+  const historicalPriceProvider={getHistoricalPriceUsd:vi.fn(async(mint:string,requestedAt:number)=>({mint,requestedAt,priceUsd:mint==="SOL"?100:1}))};
+  const result=await rebuildWalletPositions(db,undefined,{baseQuoteMint:"USDC",historicalPriceProvider});
+  expect(result.performanceRowsWritten).toBe(2);
+  const performance=calls.find(c=>c.sql.includes("INSERT INTO trader_base_quote_performance"));
+  expect(performance?.values[1]).toBe("USDC");
+  expect(performance?.values[4]).toBe(1);
+  expect(performance?.values[9]).toBeCloseTo(4800);
+  expect(performance?.values[16]).toBe(1);
+  const risk=calls.find(c=>c.sql.includes("INSERT INTO trader_base_quote_risk_state"));
+  expect(risk?.values[1]).toBe("USDC");
+  expect(risk?.values[2]).toBeCloseTo(4800);
+  expect(risk?.values[3]).toBeCloseTo(4800);
+  expect(risk?.values[5]).toBe(1);
+  expect(historicalPriceProvider.getHistoricalPriceUsd).toHaveBeenCalled();
+ });
 });
