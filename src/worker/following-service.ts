@@ -27,7 +27,9 @@ export async function rebalanceFollowingTraders(db:D1QueryBinding):Promise<Follo
   await db.prepare("UPDATE trader_profiles SET status='candidate',updated_at=datetime('now') WHERE status='following'").run();
   return {configured:false,reason:"max_active_traders_is_invalid",quoteMint:quote.value,maximum:null,eligible:0,selected:[],demoted:followed.map(row=>row.address)};
  }
- const rows=(await db.prepare("SELECT p.address,p.status,p.qualification_status,p.score,p.rolling_net_pnl,p.completed_trades,r.disqualified,r.history_complete FROM trader_profiles p LEFT JOIN trader_base_quote_risk_state r ON r.wallet_address=p.address AND r.base_quote_mint=? WHERE p.quote_mint=? AND p.status IN ('candidate','following')").bind(quote.value,quote.value).all<CandidateRow>()).results??[];
+ const staleFollowing=(await db.prepare("SELECT p.address FROM trader_profiles p WHERE p.status='following' AND (p.quote_mint IS NULL OR p.quote_mint!=? OR NOT EXISTS(SELECT 1 FROM wallet_watchlist w WHERE w.wallet_address=p.address AND w.status='active'))").bind(quote.value).all<{address:string}>()).results??[];
+ await db.prepare("UPDATE trader_profiles SET status='candidate',updated_at=datetime('now') WHERE status='following' AND (quote_mint IS NULL OR quote_mint!=? OR NOT EXISTS(SELECT 1 FROM wallet_watchlist w WHERE w.wallet_address=trader_profiles.address AND w.status='active'))").bind(quote.value).run();
+ const rows=(await db.prepare("SELECT p.address,p.status,p.qualification_status,p.score,p.rolling_net_pnl,p.completed_trades,r.disqualified,r.history_complete FROM trader_profiles p JOIN wallet_watchlist w ON w.wallet_address=p.address AND w.status='active' LEFT JOIN trader_base_quote_risk_state r ON r.wallet_address=p.address AND r.base_quote_mint=? WHERE p.quote_mint=? AND p.status IN ('candidate','following')").bind(quote.value,quote.value).all<CandidateRow>()).results??[];
  const selection=selectFollowingTraders(rows.map(row=>({
   address:row.address,status:row.status,qualification_status:row.qualification_status,
   score:row.score,rolling_net_pnl:row.rolling_net_pnl,completed_trades:row.completed_trades,
@@ -39,5 +41,5 @@ export async function rebalanceFollowingTraders(db:D1QueryBinding):Promise<Follo
  for(const address of selection.selected){
   await db.prepare("UPDATE trader_profiles SET status='following',updated_at=datetime('now') WHERE address=? AND status IN ('candidate','following') AND qualification_status='qualified'").bind(address).run();
  }
- return {configured:true,quoteMint:quote.value,maximum,eligible:selection.eligible,selected:selection.selected,demoted:selection.demoted};
+ return {configured:true,quoteMint:quote.value,maximum,eligible:selection.eligible,selected:selection.selected,demoted:[...new Set([...staleFollowing.map(row=>row.address),...selection.demoted])]};
 }
