@@ -14,12 +14,29 @@
 - Live execution is hard-coded unavailable. There is no signer or transaction submission route.
 - The emergency stop and resume actions are auditable; resume does not enable live trading.
 
-## Required deployment resources
-1. Create a D1 database and apply `migrations/0001_initial.sql`.
-2. Upload the Worker modules with a D1 binding named `DB`.
-3. Set a long random `ADMIN_TOKEN` Worker secret. Do not place it in source code or GitHub.
-4. Optionally set `HELIUS_API_KEY` as a Worker secret after the provider parser and ingestion pipeline are validated.
-5. Confirm the Worker URL is protected by Cloudflare Access or an equivalent strong access policy before using it outside a private test environment.
+## Provisioned Cloudflare resources (2026-12-08)
+- D1 database: `lonewolf-db`
+- D1 database ID: `4807a3f1-9a88-4a5b-90bd-b2f1f53c8c1c`
+- Worker: `lonewolf-operator`
+- Worker URL: https://lonewolf-operator.leprechaunxyz.workers.dev
+- Migrations `0001_initial.sql` and `0002_ingestion_and_paper.sql` have been applied to this D1 database.
+- Worker is deployed with the D1 binding named `DB`.
+- Worker has no `ADMIN_TOKEN` secret yet. All protected API routes fail closed with HTTP 503 until you set one.
+
+## One required operator action
+In Cloudflare Dashboard:
+1. Open Workers & Pages → `lonewolf-operator` → Settings → Variables and Secrets.
+2. Add a secret named `ADMIN_TOKEN`.
+3. Generate a long random value (at least 32 random bytes), save it in your password manager, and never put it in GitHub or browser source.
+4. Redeploy if Cloudflare asks you to.
+
+Then open the Worker URL and sign in with that token. The dashboard stores it only in the current browser session.
+
+## Remaining provider configuration
+Set `HELIUS_API_KEY` as a Worker secret only after you have a Helius account/API key. The adapter and conservative transaction normalizer are implemented, but end-to-end ingestion and parser reconciliation are not yet active. Do not add the Helius key to GitHub or chat.
+
+## Security
+Keep the Worker protected by its operator token and preferably Cloudflare Access before sharing the URL. Do not enable live execution; no live signer or transaction submission exists.
 
 ## Not production-ready
 This dashboard/API is an operator shell and persistence foundation. It does not yet ingest real wallet activity, value positions, run a paper portfolio, or place trades. Do not fund a trading wallet or enable live trading on the basis of this release.
