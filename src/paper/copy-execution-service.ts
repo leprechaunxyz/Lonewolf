@@ -1,6 +1,6 @@
 import type {CopyPlan} from "../copy-trading/copy-planner.js";
 import {evaluatePaperBuyRisk,type PaperPortfolioRiskLimits,type PaperPortfolioRiskSnapshot} from "../risk/paper-risk-gate.js";
-import {executePersistentPaperOrder,type PaperRuntime} from "./paper-runtime.js";
+import {executePersistentPaperOrder,PaperExecutionBlockedError,type PaperRuntime} from "./paper-runtime.js";
 import type {PaperFill} from "./paper-executor.js";
 import type {PaperMarketQuote,JupiterPaperQuoteProvider} from "./jupiter-quote-provider.js";
 import type {PaperTokenSafetyService} from "./token-safety-service.js";
@@ -42,7 +42,7 @@ export async function executePaperCopyPlan(
  const side=input.plan.action;
  let amount=side==="buy"?input.plan.allowedNotionalQuote:input.plan.tokenQuantity;
  if(side==="buy"){
-  if(!input.riskSnapshot||!input.riskLimits||input.globalStopEngaged===undefined)throw new Error("Portfolio risk snapshot, limits and global stop state are required before a paper buy");
+  if(!input.riskSnapshot||!input.riskLimits||input.globalStopEngaged===undefined||!input.readGlobalStop)throw new Error("Portfolio risk snapshot, limits and a live global-stop reader are required before a paper buy");
   const risk=evaluatePaperBuyRisk(input.riskSnapshot,input.riskLimits,input.globalStopEngaged);
   if(!risk.allowed)return {status:"skipped",reason:risk.reasons.join(",")};
   const safety=await tokenSafety.evaluate(input.tokenMint);
@@ -65,11 +65,17 @@ export async function executePaperCopyPlan(
  const estimatedExecutionNotional=notionalQuote*(side==="buy"?1+slippageFraction:1-slippageFraction);
  const feeQuote=estimatedExecutionNotional*config.feeBps/10_000+config.fixedFeeQuote;
  if(side==="buy"&&input.readGlobalStop&&await input.readGlobalStop())return {status:"skipped",reason:"global_stop_engaged"};
- const fill=await executePersistentPaperOrder(runtime,input.traderAddress,{
-  idempotencyKey:input.idempotencyKey,side,tokenMint:input.tokenMint,quoteMint:input.quoteMint,
-  tokenQuantity,referencePriceQuote:quote.referencePriceQuotePerToken,
-  quoteTimestamp:quote.quoteTimestamp,now:quote.receivedAt,maxQuoteAgeMs:config.maxQuoteAgeMs,
-  simulatedSlippageBps:config.simulatedSlippageBps,feeQuote
- });
+ let fill:PaperFill;
+ try{
+  fill=await executePersistentPaperOrder(runtime,input.traderAddress,{
+   idempotencyKey:input.idempotencyKey,side,tokenMint:input.tokenMint,quoteMint:input.quoteMint,
+   tokenQuantity,referencePriceQuote:quote.referencePriceQuotePerToken,
+   quoteTimestamp:quote.quoteTimestamp,now:quote.receivedAt,maxQuoteAgeMs:config.maxQuoteAgeMs,
+   simulatedSlippageBps:config.simulatedSlippageBps,feeQuote
+  },side==="buy"?input.readGlobalStop:undefined);
+ }catch(error){
+  if(error instanceof PaperExecutionBlockedError)return {status:"skipped",reason:"global_stop_engaged"};
+  throw error;
+ }
  return {status:"filled",fill,quote};
 }
