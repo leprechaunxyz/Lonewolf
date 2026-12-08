@@ -85,7 +85,7 @@ export class LoneWolfEngine {
         const rebuild=await rebuildWalletPositions(this.env.DB,backfillResult.completedWallets,this.env.BIRDEYE_API_KEY?{historicalPriceProvider:new BirdeyeHistoricalPriceClient({apiKey:this.env.BIRDEYE_API_KEY})}:{});
         await this.state.storage.put("lastRebuild",rebuild);
         await this.state.storage.delete("lastRebuildError");
-        if(rebuild.errors.length>0)corePipelineHealthy=false;
+        if(Array.isArray(rebuild.errors)&&rebuild.errors.length>0)corePipelineHealthy=false;
       }catch(error){
         corePipelineHealthy=false;
         await this.state.storage.put("lastRebuildError",error instanceof Error?error.message:"Position rebuild failed");
