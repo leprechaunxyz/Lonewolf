@@ -8,14 +8,14 @@ function event(id:string,mint:string,side:"buy"|"sell",slot:number,qty:number,qu
   classification:"swap_trade",tokenMint:mint,side,tokenAmount:qty,quoteMint:"USDC",quoteAmount:quote,
   feeQuoteAmount:1,sourceTraderAddress:"wallet",...extra};
 }
-function dbFor(events:WalletActivityEvent[]){
+function dbFor(events:WalletActivityEvent[],walletIntegrityReason?:string){
  const calls:Array<{sql:string;values:unknown[]}>=[];
  const db={prepare:(sql:string)=>{
   let values:unknown[]=[];
   const stmt={
    bind(...args:unknown[]){values=args;return stmt;},
    async all(){return sql.includes("SELECT payload_json")?{results:events.map(e=>({payload_json:JSON.stringify(e)}))}:{results:[]};},
-   async first(){return null;},
+   async first(){return walletIntegrityReason?{reason:walletIntegrityReason}:null;},
    async run(){calls.push({sql,values});return {meta:{changes:1}};}
   };
   return stmt;
@@ -51,5 +51,12 @@ describe("rebuildWalletPositions",()=>{
   expect(result.positionsWritten).toBe(0);
   expect(result.incompleteTokens).toBe(2);
   expect(calls.filter(c=>c.sql.includes("INSERT INTO position_integrity"))).toHaveLength(2);
+ });
+ it("excludes every token when the provider reports a wallet-wide parser gap",async()=>{
+  const {db,calls}=dbFor([event("d-buy","TOKEN-D","buy",1,2,20)],"parser_error");
+  const result=await rebuildWalletPositions(db);
+  expect(result.positionsWritten).toBe(0);
+  expect(result.incompleteTokens).toBe(1);
+  expect(calls.some(c=>c.sql.includes("INSERT INTO position_integrity")&&c.values[1]==="*")).toBe(true);
  });
 });
