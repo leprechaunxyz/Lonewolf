@@ -52,6 +52,7 @@ function assertRequiredSchema(schema){
 }
 
 const settingsPath="/accounts/"+accountId+"/workers/scripts/"+workerName+"/settings";
+const secretsPath="/accounts/"+accountId+"/workers/scripts/"+workerName+"/secrets";
 const scriptSettingsPath="/accounts/"+accountId+"/workers/scripts/"+workerName+"/script-settings";
 const d1Path="/accounts/"+accountId+"/d1/database/"+databaseId+"/query";
 
