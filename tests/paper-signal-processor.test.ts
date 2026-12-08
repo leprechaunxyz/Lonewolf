@@ -107,4 +107,14 @@ describe("paper source signal processor",()=>{
   expect(sourceEquity.resolve).not.toHaveBeenCalled();
   expect(mocks.executeCopy).not.toHaveBeenCalled();
  });
+
+ it("quarantines malformed normalized swap payloads instead of retrying them indefinitely",async()=>{
+  const invalid={...event(),tokenAmount:0};
+  const memory=database({event:invalid});
+  const result=await processPaperCopySignals({db:memory.db,context:context(),sourceEquity,nowMs:nowSeconds*1000});
+  expect(result).toMatchObject({skipped:1,retried:0,filled:0});
+  expect(result.errors[0]?.error).toContain("invalid or inconsistent");
+  expect(memory.calls.some(c=>c.sql.includes("INSERT INTO paper_signal_attempts")&&c.args[2]==="skipped")).toBe(true);
+  expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(true);
+ });
 });
