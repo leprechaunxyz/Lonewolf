@@ -43,6 +43,10 @@ describe("trader scoring", () => {
     expect(()=>scoreTraderCandidate({...performance,netPnlQuote:139},weights,targets)).toThrow(/does not reconcile with gross PnL and fees/);
     expect(()=>scoreTraderCandidate({...performance,consecutiveLosses:6},weights,targets)).toThrow(/win\/loss counts are inconsistent/);
   });
+  it("treats a null profit factor as infinite only when there are wins and no losses",()=>{
+    const result=scoreTraderCandidate({...performance,wins:20,losses:0,winRate:1,profitFactor:null},weights,targets);
+    expect(result.components.profitFactor).toBe(1);
+  });
   it("ranks by score with deterministic address tie-break", () => {
     const a = scoreTraderCandidate(performance, weights, targets);
     const b = { ...a, address: "wallet-B", score: a.score };
