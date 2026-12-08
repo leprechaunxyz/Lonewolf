@@ -92,8 +92,9 @@ export async function runWatchlistBackfill(
             walletAddress: wallet.wallet_address,
             quoteMints: new Set(["So11111111111111111111111111111111111111112", NATIVE_SOL_MINT, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"]),
             feeToQuote: (tx, quoteMint) => {
-              if (!Number.isFinite(tx.fee) || tx.fee! < 0) return undefined;
-              const feeSol = tx.fee! / 1_000_000_000;
+              const feeLamports = Number(tx.fee);
+              if (!Number.isFinite(feeLamports) || feeLamports < 0) return undefined;
+              const feeSol = feeLamports / 1_000_000_000;
               if (quoteMint === WRAPPED_SOL_MINT || quoteMint === NATIVE_SOL_MINT) return feeSol;
               const quoteUsd = prices[quoteMint]?.usdPrice;
               const solUsd = prices[WRAPPED_SOL_MINT]?.usdPrice;
