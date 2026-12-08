@@ -1,0 +1,92 @@
+import {beforeEach,describe,expect,it,vi} from "vitest";
+const mocks=vi.hoisted(()=>({
+ backfill:vi.fn(),rebuild:vi.fn(),candidates:vi.fn(),following:vi.fn(),
+ createContext:vi.fn(),sourceEquity:vi.fn(),processSignals:vi.fn()
+}));
+vi.mock("../src/worker/helius-service.js",()=>({runWatchlistBackfill:mocks.backfill}));
+vi.mock("../src/worker/rebuild-service.js",()=>({rebuildWalletPositions:mocks.rebuild}));
+vi.mock("../src/worker/candidate-service.js",()=>({refreshCandidateProfiles:mocks.candidates}));
+vi.mock("../src/worker/following-service.js",()=>({rebalanceFollowingTraders:mocks.following}));
+vi.mock("../src/paper/runtime-factory.js",()=>({createPaperRuntimeContext:mocks.createContext}));
+vi.mock("../src/paper/event-time-source-equity-service.js",()=>({BirdeyeEventTimeSourceEquityService:{fromApiKey:mocks.sourceEquity}}));
+vi.mock("../src/paper/signal-processor.js",()=>({processPaperCopySignals:mocks.processSignals}));
+import {LoneWolfEngine} from "../src/worker/engine.js";
+function harness(mode:"observe"|"paper"="observe",options:{active?:boolean;helius?:string;birdeye?:string;jupiter?:string}={}){
+ const values=new Map<string,unknown>([["active",options.active??true]]);
+ const alarms:number[]=[];
+ const storage={
+  get:vi.fn(async(key:string)=>values.get(key)),
+  put:vi.fn(async(key:string,value:unknown)=>{values.set(key,value)}),
+  delete:vi.fn(async(key:string)=>values.delete(key)),
+  setAlarm:vi.fn(async(value:number|Date)=>{alarms.push(value instanceof Date?value.getTime():value)}),
+  deleteAlarm:vi.fn(async()=>{})
+ };
+ const db={prepare:(sql:string)=>({
+  bind(){return this},
+  async first(){return sql.includes("risk_configuration")?{value:mode,enabled:1}:null},
+  async all(){return {results:[]}},
+  async run(){return {meta:{changes:1}}}
+ })};
+ const engine=new LoneWolfEngine({storage} as any,{DB:db,HELIUS_API_KEY:options.helius??"helius",BIRDEYE_API_KEY:options.birdeye??"birdeye",JUPITER_API_KEY:options.jupiter??"jupiter"} as any);
+ return {engine,storage,values,alarms};
+}
+beforeEach(()=>{
+ vi.clearAllMocks();
+ mocks.backfill.mockResolvedValue({completedWallets:["wallet"],walletsScanned:1});
+ mocks.rebuild.mockResolvedValue({positionsWritten:1});
+ mocks.candidates.mockResolvedValue({refreshed:1});
+ mocks.following.mockResolvedValue({selected:["wallet"]});
+ mocks.createContext.mockResolvedValue({runtime:{},configuration:{}});
+ mocks.sourceEquity.mockReturnValue({resolve:vi.fn()});
+ mocks.processSignals.mockResolvedValue({enabled:true,scanned:1,filled:1,skipped:0,retried:0,errors:[]});
+});
+describe("LONE WOLF Durable Object engine",()=>{
+ it("does not run while the engine is inactive",async()=>{
+  const {engine,storage}=harness("paper",{active:false});
+  await engine.alarm();
+  expect(mocks.backfill).not.toHaveBeenCalled();
+  expect(storage.setAlarm).not.toHaveBeenCalled();
+ });
+ it("runs observe ingestion and never initializes paper execution in observe mode",async()=>{
+  const {engine,storage,values,alarms}=harness("observe");
+  await engine.alarm();
+  expect(mocks.backfill).toHaveBeenCalledOnce();
+  expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),["wallet"]);
+  expect(mocks.candidates).toHaveBeenCalledWith(expect.anything(),["wallet"]);
+  expect(mocks.following).toHaveBeenCalledOnce();
+  expect(mocks.createContext).not.toHaveBeenCalled();
+  expect(values.get("lastError")).toBeUndefined();
+  expect(alarms).toHaveLength(1);
+  expect(alarms[0]).toBeGreaterThan(Date.now()+14*60_000);
+ });
+ it("does not initialize paper processing without the required Birdeye credential",async()=>{
+  const {engine,values,alarms}=harness("paper",{birdeye:""});
+  await engine.alarm();
+  expect(mocks.createContext).not.toHaveBeenCalled();
+  expect(mocks.processSignals).not.toHaveBeenCalled();
+  expect(values.get("lastPaperSignalError")).toContain("BIRDEYE_API_KEY");
+  expect(alarms[0]).toBeGreaterThan(Date.now()+59_000);
+  expect(alarms[0]).toBeLessThan(Date.now()+61_000);
+ });
+ it("runs the paper signal processor only after explicit paper mode and credentials",async()=>{
+  const {engine,values,alarms}=harness("paper");
+  await engine.alarm();
+  expect(mocks.createContext).toHaveBeenCalledWith(expect.anything(),"jupiter","birdeye");
+  expect(mocks.sourceEquity).toHaveBeenCalledWith(expect.anything(),"birdeye");
+  expect(mocks.processSignals).toHaveBeenCalledWith(expect.objectContaining({
+   context:expect.anything(),nowMs:expect.any(Number),maxEvents:20
+  }));
+  expect(values.get("lastPaperSignalRun")).toMatchObject({filled:1});
+  expect(values.get("lastPaperSignalError")).toBeUndefined();
+  expect(alarms[0]).toBeGreaterThan(Date.now()+59_000);
+  expect(alarms[0]).toBeLessThan(Date.now()+61_000);
+ });
+ it("records paper processor errors and keeps the safe polling loop alive",async()=>{
+  mocks.processSignals.mockRejectedValue(new Error("D1 temporarily unavailable"));
+  const {engine,values,alarms}=harness("paper");
+  await engine.alarm();
+  expect(values.get("lastPaperSignalError")).toContain("D1 temporarily unavailable");
+  expect(alarms[0]).toBeGreaterThan(Date.now()+59_000);
+  expect(alarms[0]).toBeLessThan(Date.now()+61_000);
+ });
+});
