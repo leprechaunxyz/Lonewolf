@@ -45,19 +45,20 @@ export async function runWatchlistBackfill(
   }
   const wallets = (await db.prepare("SELECT wallet_address FROM wallet_watchlist WHERE status='active' ORDER BY added_at LIMIT 100").all<WatchRow>()).results ?? [];
   const store = new D1EventStore(db);
+  const result: WatchlistBackfillResult = {
+    walletsScanned: wallets.length, pagesScanned: 0, transactionsSeen: 0,
+    normalizedEvents: 0, acceptedTrades: 0, completeWallets: 0, priceDataAvailable: false, errors: []
+  };
   let prices: Record<string, {usdPrice:number}> = {};
   try {
-    prices = await new JupiterPriceClient({apiKey:jupiterApiKey}).getPrices([
+    const options = jupiterApiKey ? {apiKey:jupiterApiKey} : {};
+    prices = await new JupiterPriceClient(options).getPrices([
       WRAPPED_SOL_MINT,
       "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
     ]);
     result.priceDataAvailable = Object.keys(prices).length > 0;
   } catch { prices = {}; }
-  const result: WatchlistBackfillResult = {
-    walletsScanned: wallets.length, pagesScanned: 0, transactionsSeen: 0,
-    normalizedEvents: 0, acceptedTrades: 0, completeWallets: 0, priceDataAvailable: false, errors: []
-  };
 
   for (const wallet of wallets) {
     try {
