@@ -8,9 +8,9 @@ const settings=[
  {key:"paper_simulated_slippage_bps",value:"50",enabled:1},{key:"paper_fee_bps",value:"10",enabled:1},
  {key:"paper_fixed_fee_quote",value:"0",enabled:1},{key:"paper_max_price_impact_fraction",value:"0.02",enabled:1}
 ];
-function database(rows:any[]=settings,counts={activeWallets:0,qualifiedFollowedTraders:0,completeRiskStates:0},baseline:any=null,fills=0){
+function database(rows:any[]=settings,counts:{activeWallets:number;qualifiedFollowedTraders:number;completeRiskStates:number;sourceDataReadyFollowed?:number}={activeWallets:0,qualifiedFollowedTraders:0,completeRiskStates:0},baseline:any=null,fills=0){
  const db={prepare:(sql:string)=>{
-  const stmt:any={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:rows}),first:vi.fn().mockImplementation(async()=>sql.includes("paper_runtime_baseline")?baseline:sql.includes("paper_fills")?{count:fills}:{count:sql.includes("wallet_watchlist")?counts.activeWallets:sql.includes("JOIN trader_base_quote_risk_state")?counts.completeRiskStates:sql.includes("trader_profiles")?counts.qualifiedFollowedTraders:counts.completeRiskStates})};
+  const stmt:any={bind:vi.fn().mockReturnThis(),all:vi.fn().mockResolvedValue({results:rows}),first:vi.fn().mockImplementation(async()=>sql.includes("paper_runtime_baseline")?baseline:sql.includes("paper_fills")?{count:fills}:sql.includes("JOIN trader_base_quote_performance")?{count:counts.sourceDataReadyFollowed??counts.completeRiskStates}:{count:sql.includes("wallet_watchlist")?counts.activeWallets:sql.includes("JOIN trader_base_quote_risk_state")?counts.completeRiskStates:sql.includes("trader_profiles")?counts.qualifiedFollowedTraders:counts.completeRiskStates})};
   return stmt;
  }} as unknown as D1QueryBinding;
  return db;
@@ -41,6 +41,15 @@ describe("paper readiness diagnostics",()=>{
   expect(report.blockers).toContain("paper_runtime_baseline_mismatch");
  });
 
+ it("blocks readiness when the engine reports recent pipeline errors",async()=>{
+  const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true,enginePipelineHealthy:false});
+  expect(report.blockers).toContain("engine_pipeline_has_recent_errors");
+ });
+ it("blocks readiness when qualified followers have stale or incomplete source data",async()=>{
+  const report=await evaluatePaperReadiness(database(settings,{activeWallets:2,qualifiedFollowedTraders:2,completeRiskStates:2,sourceDataReadyFollowed:1}),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:true,enginePipelineHealthy:true});
+  expect(report.blockers).toContain("qualified_followers_with_stale_or_incomplete_source_data");
+  expect(report.counts.sourceDataReadyFollowed).toBe(1);
+ });
  it("reports an inactive Durable Object engine as a readiness blocker",async()=>{
   const report=await evaluatePaperReadiness(database(),{heliusApiKeyConfigured:true,jupiterApiKeyConfigured:true,birdeyeApiKeyConfigured:true,engineActive:false});
   expect(report.blockers).toContain("background_engine_not_active");
