@@ -45,12 +45,12 @@ The workflow has a mandatory observe-only preflight: it refuses to upload unless
 
 ## Required deployment work
 
-1. Reconcile D1 schema and migration history. Create a documented baseline before using Wrangler migrations.
-2. Build/deploy the current GitHub source to `lonewolf-operator`, including the new paper modules and Durable Object engine. Verify the deployed module bundle matches the repository commit.
-3. Configure `ADMIN_TOKEN`, `HELIUS_API_KEY`, `JUPITER_API_KEY`, and `BIRDEYE_API_KEY` as Worker secrets. The source-sync workflow now refuses deployment if any of these bindings are missing.
-4. Configure a workers.dev subdomain or an explicitly selected custom domain. Do not expose the dashboard until the operator route is protected. Jupiter is required for paper quote pricing and token metadata; the keyless endpoint is rate-limited and is not accepted for unattended paper processing. Never put secrets in GitHub or chat.
+1. Verify the production D1 schema contains all required tables. Migration 0018 is applied, but the database still has no migration-history baseline; document/reconcile that baseline before using Wrangler migrations.
+2. Configure `ADMIN_TOKEN`, `HELIUS_API_KEY`, `JUPITER_API_KEY`, and `BIRDEYE_API_KEY` as Cloudflare Worker secrets. The source-sync workflow refuses deployment if any of these bindings are missing. Never put Worker secrets in repository source or chat; the separate `CLOUDFLARE_API_TOKEN` belongs only in GitHub Actions Secrets.
+3. Manually dispatch the source-sync workflow with its observe-only confirmation enabled. It rebuilds/tests the current source and deploys code only to `lonewolf-operator`; verify the deployed module bundle matches the repository commit. It does not change bindings, secrets, or public routes.
+4. Configure a workers.dev subdomain or an explicitly selected custom domain. Do not expose the dashboard until the operator route is protected. Jupiter is required for paper quote pricing and token metadata; the keyless endpoint is rate-limited and is not accepted for unattended paper processing.
 5. Sign in, start the Durable Object engine, and verify `/api/health`, D1, Durable Object binding, provider connectivity, and paper readiness. Readiness remains blocked while the engine is inactive.
-6. Rebuild the followed source wallets and confirm complete history and position integrity.
+6. Add source wallets to the active watchlist, rebuild their history, and confirm complete history and position integrity.
 7. Configure every required paper setting: base quote, initial capital, quote age, maximum source-signal age, simulated slippage, fees, price-impact limit, source-equity checkpoint age, all portfolio limits, reserve, and all token-safety thresholds.
 8. Confirm the paper readiness report has no blockers other than `global_stop_engaged_new_buys_paused`. Keep the global stop engaged during configuration and preflight; readiness must not be treated as authorization to trade.
 9. Only after explicit operator approval for a paper session, disengage the global stop for that controlled session and run end-to-end tests covering buys, partial exits, full exits, provider failures, restart/replay, D1 persistence failure, and stop behavior. Re-engage the stop when the session ends.
