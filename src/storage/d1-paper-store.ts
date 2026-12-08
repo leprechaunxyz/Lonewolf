@@ -75,7 +75,8 @@ export class D1PaperStore {
       "SELECT o.trader_address,o.request_json,f.idempotency_key,f.token_quantity,f.execution_price_quote,f.notional_quote,f.fee_quote,f.realized_pnl_quote,f.filled_at FROM paper_orders o JOIN paper_fills f ON f.idempotency_key=o.idempotency_key ORDER BY f.rowid ASC"
     ).all<{trader_address:string;request_json:string}&PaperFillRecord>();
     return (result.results??[]).map(row=>({
-      traderAddress:row.trader_address,\n      request:JSON.parse(row.request_json) as PaperOrderRequest,
+      traderAddress:row.trader_address,
+      request:JSON.parse(row.request_json) as PaperOrderRequest,
       fill:{
         idempotency_key:row.idempotency_key,token_quantity:row.token_quantity,
         execution_price_quote:row.execution_price_quote,notional_quote:row.notional_quote,
