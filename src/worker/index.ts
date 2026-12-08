@@ -248,10 +248,18 @@ export default {
         try{
           const id=env.ENGINE.idFromName("primary");
           const response=await env.ENGINE.get(id).fetch(new Request("https://engine/status"));
-          const status=await response.json() as {active?:boolean};
+          const status=await response.json() as {active?:boolean;lastBackfillError?:string|null;lastRebuildError?:string|null;lastCandidateRefreshError?:string|null;lastFollowingRebalanceError?:string|null};
           engineActive=response.ok&&status.active===true;
-        }catch{engineActive=false;}
-        const report=await evaluatePaperReadiness(env.DB,{heliusApiKeyConfigured:!!env.HELIUS_API_KEY,jupiterApiKeyConfigured:!!env.JUPITER_API_KEY,birdeyeApiKeyConfigured:!!env.BIRDEYE_API_KEY,engineActive});
+          const enginePipelineHealthy=[status.lastBackfillError,status.lastRebuildError,status.lastCandidateRefreshError,status.lastFollowingRebalanceError].every(error=>!error);
+          const report=await evaluatePaperReadiness(env.DB,{heliusApiKeyConfigured:!!env.HELIUS_API_KEY,jupiterApiKeyConfigured:!!env.JUPITER_API_KEY,birdeyeApiKeyConfigured:!!env.BIRDEYE_API_KEY,engineActive,enginePipelineHealthy});
+          return json(report);
+        }catch{
+          const report=await evaluatePaperReadiness(env.DB,{heliusApiKeyConfigured:!!env.HELIUS_API_KEY,jupiterApiKeyConfigured:!!env.JUPITER_API_KEY,birdeyeApiKeyConfigured:!!env.BIRDEYE_API_KEY,engineActive:false,enginePipelineHealthy:false});
+          return json(report);
+        }
+      }
+      /*READINESS_ROUTE_REPLACEMENT_END*/
+      const report=await evaluatePaperReadiness(env.DB,{heliusApiKeyConfigured:!!env.HELIUS_API_KEY,jupiterApiKeyConfigured:!!env.JUPITER_API_KEY,birdeyeApiKeyConfigured:!!env.BIRDEYE_API_KEY,engineActive});
         return json(report);
       }
       if (request.method === "GET" && url.pathname === "/api/discovery/wallets") {
