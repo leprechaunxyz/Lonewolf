@@ -50,3 +50,9 @@ describe("Jupiter paper quote provider",()=>{
   expect(tokens.getTokenByMint).toHaveBeenCalledTimes(2);
  });
 });
+
+function providerFor(side:"buy"|"sell",quoteResult:any){
+ const tokens={getTokenByMint:vi.fn(async(mint:string)=>({id:mint,decimals:6}))} as unknown as JupiterTokenClient;
+ const quotes={getQuote:vi.fn().mockResolvedValue({...quoteResult,transaction:null})} as unknown as JupiterSwapQuoteClient;
+ return {provider:new JupiterPaperQuoteProvider(tokens,quotes),tokens,quotes};
+}
