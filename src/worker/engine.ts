@@ -89,7 +89,8 @@ export class LoneWolfEngine {
       await this.state.storage.put("lastError",error instanceof Error?error.message:"Unknown engine error");
     }
     if (await this.state.storage.get<boolean>("active")) {
-      await this.state.storage.setAlarm(Date.now()+15*60*1000);
+      const mode=await this.env.DB.prepare("SELECT value FROM risk_configuration WHERE key='mode' AND enabled=1").first<{value:string}>();
+      await this.state.storage.setAlarm(Date.now()+(mode?.value==="paper"?60_000:15*60_000));
     }
   }
 
