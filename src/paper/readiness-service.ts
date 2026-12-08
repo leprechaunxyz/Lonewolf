@@ -1,0 +1,38 @@
+import type {D1QueryBinding} from "../worker/helius-service.js";
+interface SettingRow {key:string;value:string;enabled:number}
+interface CountRow {count:number}
+export interface PaperReadinessEnvironment {heliusApiKeyConfigured:boolean;birdeyeApiKeyConfigured:boolean}
+export interface PaperReadinessReport {
+ ready:boolean;
+ blockers:string[];
+ missingSettings:string[];
+ counts:{activeWallets:number;qualifiedFollowedTraders:number;completeRiskStates:number};
+ mode:string;
+}
+/** Diagnostic only: reports why autonomous paper execution is still blocked. */
+export async function evaluatePaperReadiness(
+ db:D1QueryBinding,environment:PaperReadinessEnvironment
+):Promise<PaperReadinessReport>{
+ const [settingsResult,wallets,followed,riskStates]=await Promise.all([
+  db.prepare("SELECT key,value,enabled FROM risk_configuration").all<SettingRow>(),
+  db.prepare("SELECT COUNT(*) AS count FROM wallet_watchlist WHERE status='active'").first<CountRow>(),
+  db.prepare("SELECT COUNT(*) AS count FROM trader_profiles WHERE status='following' AND qualification_status='qualified'").first<CountRow>(),
+  db.prepare("SELECT COUNT(*) AS count FROM trader_risk_state WHERE history_complete=1 AND disqualified=0").first<CountRow>()
+ ]);
+ const rows=settingsResult.results??[],settings=new Map(rows.map(row=>[row.key,row]));
+ const required=["base_quote_mint","paper_initial_capital_quote","paper_max_quote_age_ms","paper_simulated_slippage_bps","paper_fee_bps","paper_fixed_fee_quote","paper_max_price_impact_fraction"];
+ const missingSettings=required.filter(key=>!settings.has(key)||settings.get(key)?.enabled!==1);
+ const mode=settings.get("mode")?.value??"observe";
+ const counts={activeWallets:wallets?.count??0,qualifiedFollowedTraders:followed?.count??0,completeRiskStates:riskStates?.count??0};
+ const blockers:string[]=[];
+ if(mode!=="paper")blockers.push("paper_mode_not_enabled");
+ if(missingSettings.length)blockers.push("paper_execution_configuration_incomplete");
+ if(!environment.heliusApiKeyConfigured)blockers.push("helius_api_key_missing");
+ if(!environment.birdeyeApiKeyConfigured)blockers.push("birdeye_api_key_missing_for_hourly_source_equity");
+ if(counts.activeWallets===0)blockers.push("no_active_source_wallets");
+ if(counts.qualifiedFollowedTraders===0)blockers.push("no_qualified_followed_traders");
+ if(counts.completeRiskStates===0)blockers.push("no_complete_lifetime_risk_states");
+ blockers.push("event_time_source_equity_precision_policy_unresolved");
+ blockers.push("paper_signal_to_order_engine_not_integrated");
+ return {ready:blockers.length===0,blockers,missingSettings,counts,mode};
+}
