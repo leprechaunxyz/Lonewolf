@@ -36,7 +36,10 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
  for(const row of pending){
   let attempts=0;
   try{
-   const priorAttempt=await db.prepare("SELECT attempts,status,reason FROM paper_signal_attempts WHERE event_id=?").bind(row.event_id).first<AttemptRow>();
+   const earlierUnprocessed=await db.prepare("SELECT event_id FROM ingestion_events WHERE wallet_address=? AND provider='helius' AND classification='swap_trade' AND processed=0 AND (slot<? OR (slot=? AND event_index<?)) LIMIT 1")
+   .bind(row.wallet_address,row.slot,row.slot,row.event_index).first<{event_id:string}>();
+  if(earlierUnprocessed)continue;
+  const priorAttempt=await db.prepare("SELECT attempts,status,reason FROM paper_signal_attempts WHERE event_id=?").bind(row.event_id).first<AttemptRow>();
    attempts=priorAttempt?.attempts??0;
    if(priorAttempt?.status==="filled"||priorAttempt?.status==="skipped"){
     await markProcessed(db,row.event_id);continue;
