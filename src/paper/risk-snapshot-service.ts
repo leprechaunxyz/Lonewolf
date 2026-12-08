@@ -107,3 +107,13 @@ function splitPositionKey(key:string):[string,string]{
  if(separator<1)throw new Error("Invalid paper position key");
  return [key.slice(0,separator),key.slice(separator+1)];
 }
+
+/** Periodically marks the whole paper portfolio so daily loss and high-water drawdown do not depend on buy signals arriving. */
+export async function refreshPaperPortfolioRiskSnapshot(
+ runtime:PaperRuntime,db:PaperD1Database,provider:JupiterPaperQuoteProvider,
+ request:Omit<PaperRiskSnapshotRequest,"traderAddress"|"tokenMint">,nowMs=Date.now()
+):Promise<PaperRiskSnapshotResult>{
+ return buildPaperRiskSnapshot(runtime,db,provider,{
+  ...request,traderAddress:"__portfolio_mark__",tokenMint:"__portfolio_mark__"
+ },nowMs);
+}
