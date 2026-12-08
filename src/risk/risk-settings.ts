@@ -9,7 +9,7 @@ export type RiskSettingKey =
   | "scoring_weight_drawdown" | "scoring_weight_sample_reliability"
   | "target_return_fraction" | "target_profit_factor" | "target_maximum_drawdown_fraction"
   | "minimum_trade_sample" | "require_verified_tokens" | "minimum_token_organic_score"
-  | "minimum_token_liquidity_usd" | "require_mint_authority_disabled"
+  | "minimum_token_liquidity_usd" | "paper_max_quote_age_ms" | "paper_simulated_slippage_bps" | "paper_fee_bps" | "paper_fixed_fee_quote" | "paper_max_price_impact_fraction" | "require_mint_authority_disabled"
   | "require_freeze_authority_disabled" | "maximum_top_holders_percentage"
   | "reject_provider_suspicious_flag";
 
@@ -50,6 +50,11 @@ const numericRules: Record<NumericRiskSettingKey, {min:number;max?:number;intege
   minimum_trade_sample:{min:1,max:500,integer:true},
   minimum_token_organic_score:{min:0,max:100},
   minimum_token_liquidity_usd:{min:0},
+  paper_max_quote_age_ms:{min:1,max:60000,integer:true},
+  paper_simulated_slippage_bps:{min:0,max:10000,integer:true},
+  paper_fee_bps:{min:0,max:10000},
+  paper_fixed_fee_quote:{min:0},
+  paper_max_price_impact_fraction:{min:0,max:1},
   maximum_top_holders_percentage:{min:0,max:100}
 };
 
@@ -105,6 +110,11 @@ export const RISK_SETTING_DESCRIPTIONS:Record<RiskSettingKey,string>={
   require_verified_tokens:"Require the token provider to mark a token verified.",
   minimum_token_organic_score:"Minimum provider Organic Score for a token.",
   minimum_token_liquidity_usd:"Minimum token liquidity in USD.",
+  paper_max_quote_age_ms:"Maximum age of a Jupiter quote accepted for paper execution, in milliseconds.",
+  paper_simulated_slippage_bps:"Adverse slippage applied to paper fills, in basis points.",
+  paper_fee_bps:"Simulated paper trading fee in basis points of notional.",
+  paper_fixed_fee_quote:"Fixed simulated paper fee per fill, in the configured base quote.",
+  paper_max_price_impact_fraction:"Maximum Jupiter price impact fraction accepted for paper execution, from 0 to 1.",
   require_mint_authority_disabled:"Require mint authority to be disabled.",
   require_freeze_authority_disabled:"Require freeze authority to be disabled.",
   maximum_top_holders_percentage:"Maximum percentage held by top holders.",
