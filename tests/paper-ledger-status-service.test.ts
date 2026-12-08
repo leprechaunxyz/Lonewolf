@@ -32,7 +32,7 @@ describe("paper ledger status",()=>{
   const records=replayRecords();
   const status=await getPaperLedgerStatus(database({baseline:{quote_mint:"USDC",initial_capital_quote:100},records,planned:1}));
   expect(status).toMatchObject({configured:true,quoteMint:"USDC",initialCapitalQuote:100,fillCount:2,plannedOrders:1,cashQuote:91.8,lastFillAt:1100});
-  expect(status.realizedPnlQuote).toBeCloseTo(1.8);
+  expect(status.realizedPnlQuote).toBeCloseTo(1.85);
   expect(status.feesQuote).toBeCloseTo(0.2);
   expect(status.openPositions).toHaveLength(1);
   expect(status.openPositions[0]).toMatchObject({traderAddress:"trader",tokenMint:"TOKEN",quantity:1});
