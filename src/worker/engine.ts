@@ -3,6 +3,7 @@ import { rebuildWalletPositions } from "./rebuild-service.js";
 import { BirdeyeHistoricalPriceClient } from "../providers/birdeye/historical-price-client.js";
 import { refreshCandidateProfiles } from "./candidate-service.js";
 import { rebalanceFollowingTraders } from "./following-service.js";
+import { runProgramWalletDiscovery } from "./discovery-service.js";
 import type { D1QueryBinding } from "./helius-service.js";
 import { createPaperRuntimeContext } from "../paper/runtime-factory.js";
 import { BirdeyeEventTimeSourceEquityService } from "../paper/event-time-source-equity-service.js";
@@ -55,6 +56,19 @@ export class LoneWolfEngine {
       if (!this.env.HELIUS_API_KEY) throw new Error("HELIUS_API_KEY is not configured");
       const nowMs=Date.now();
       const nowSeconds=Math.floor(nowMs/1000);
+      const lastDiscoveryAt=await this.state.storage.get<number>("lastDiscoveryAt")??0;
+      const lastDiscoveryComplete=await this.state.storage.get<boolean>("lastDiscoveryComplete")??false;
+      if(!lastDiscoveryComplete||nowMs-lastDiscoveryAt>=6*60*60*1000){
+        try{
+          const discovery=await runProgramWalletDiscovery(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,1,2_000);
+          await this.state.storage.put("lastDiscoveryRun",discovery);
+          await this.state.storage.put("lastDiscoveryAt",nowMs);
+          await this.state.storage.put("lastDiscoveryComplete",discovery.complete);
+          await this.state.storage.delete("lastDiscoveryError");
+        }catch(error){
+          await this.state.storage.put("lastDiscoveryError",error instanceof Error?error.message:"Wallet discovery failed");
+        }
+      }
       const result = await runWatchlistBackfill(
         this.env.DB,
         this.env.HELIUS_API_KEY,
@@ -114,6 +128,8 @@ export class LoneWolfEngine {
     return {
       active: await this.state.storage.get<boolean>("active") ?? false,
       lastRun: await this.state.storage.get("lastRun") ?? null,
+      lastDiscoveryRun: await this.state.storage.get("lastDiscoveryRun") ?? null,
+      lastDiscoveryError: await this.state.storage.get<string>("lastDiscoveryError") ?? null,
       lastRebuild: await this.state.storage.get("lastRebuild") ?? null,
       lastCandidateRefresh: await this.state.storage.get("lastCandidateRefresh") ?? null,
       lastFollowingRebalance: await this.state.storage.get("lastFollowingRebalance") ?? null,
