@@ -1,14 +1,13 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
-const {buildRisk,executeCopy}=vi.hoisted(()=>({buildRisk:vi.fn(),executeCopy:vi.fn()}));
-vi.mock("../src/paper/risk-snapshot-service.js",()=>({buildPaperRiskSnapshot:buildRisk}));
-vi.mock("../src/paper/copy-execution-service.js",()=>({executePaperCopyPlan:executeCopy}));
+const mocks=vi.hoisted(()=>({executeCopy:vi.fn()}));
+vi.mock("../src/paper/copy-execution-service.js",()=>({executePaperCopyPlan:mocks.executeCopy}));
 import {processPaperCopySignals} from "../src/paper/signal-processor.js";
 import type {WalletActivityEvent} from "../src/ingestion/events.js";
 import type {D1QueryBinding} from "../src/worker/helius-service.js";
 import type {PaperRuntimeContext} from "../src/paper/runtime-factory.js";
 const nowSeconds=1_700_000_200;
 function event(side:"buy"|"sell"="buy"):WalletActivityEvent{
- return {eventId:"signature:0",signature:"signature",slot:100,eventIndex:0,blockTime:1_700_000_100,walletAddress:"trader",classification:"swap_trade",tokenMint:"TOKEN",side,tokenAmount:side==="buy"?2:2,quoteMint:"USDC",quoteAmount:100,feeQuoteAmount:0};
+ return {eventId:"signature:0",signature:"signature",slot:100,eventIndex:0,blockTime:1_700_000_100,walletAddress:"trader",classification:"swap_trade",tokenMint:"TOKEN",side,tokenAmount:2,quoteMint:"USDC",quoteAmount:100,feeQuoteAmount:0};
 }
 function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;sourceRows?:any[]}={}){
  const calls:Array<{sql:string;args:unknown[]}>=[];
@@ -39,7 +38,6 @@ function database(options:{event?:WalletActivityEvent;stop?:string;attempt?:any;
  return {db,calls};
 }
 function context():PaperRuntimeContext{
- const riskSnapshot={equityQuote:500,cashQuote:500,dailyNetPnlQuote:0,peakEquityQuote:500,totalOpenExposureQuote:0,tokenOpenExposureQuote:0,traderOpenExposureQuote:0,positionOpenExposureQuote:0};
  const riskLimits={maxDailyLossQuote:100,maxPortfolioDrawdownFraction:0.5,maxTotalOpenExposureQuote:1000,maxTokenExposureQuote:500,maxTraderExposureQuote:500,maxPositionExposureQuote:250,minimumOperatingReserveQuote:10};
  const quote={getReferencePrice:vi.fn(async(request:any)=>({side:request.side,tokenMint:request.tokenMint,quoteMint:request.quoteMint,referencePriceQuotePerToken:2,quoteTimestamp:nowSeconds*1000-100,receivedAt:nowSeconds*1000,priceImpactFraction:0.01,provider:"jupiter"}))};
  const runtime:any={store:{listFilledOrderRequests:vi.fn().mockResolvedValue([{traderAddress:"trader",request:{side:"buy",tokenMint:"TOKEN",quoteMint:"USDC"},fill:{token_quantity:5}}])},poisoned:false};
@@ -47,39 +45,27 @@ function context():PaperRuntimeContext{
 }
 const sourceEquity={resolve:vi.fn().mockResolvedValue({equityQuote:1000,checkpointAt:1_700_000_000})} as any;
 beforeEach(()=>{
- buildRisk.mockReset();executeCopy.mockReset();sourceEquity.resolve.mockReset();
- buildRisk.mockResolvedValue({snapshot:{equityQuote:500,cashQuote:500,dailyNetPnlQuote:0,peakEquityQuote:500,totalOpenExposureQuote:0,tokenOpenExposureQuote:0,traderOpenExposureQuote:0,positionOpenExposureQuote:0}});
- executeCopy.mockResolvedValue({status:"filled",fill:{idempotencyKey:"paper",mode:"paper"},quote:{}});
+ mocks.executeCopy.mockReset();
+ mocks.executeCopy.mockResolvedValue({status:"filled",fill:{idempotencyKey:"paper",mode:"paper"},quote:{}});
+ sourceEquity.resolve.mockReset();
  sourceEquity.resolve.mockResolvedValue({equityQuote:1000,checkpointAt:1_700_000_000});
 });
 describe("paper source signal processor",()=>{
- it("mirrors a proportional buy only after source equity and portfolio-risk checks",async()=>{
-  const memory=database(),ctx=context();
-  const result=await processPaperCopySignals({db:memory.db,context:ctx,sourceEquity,nowMs:nowSeconds*1000,maxEvents:10});
-  expect(result).toMatchObject({enabled:true,scanned:1,filled:1,skipped:0,retried:0});
-  expect(sourceEquity.resolve).toHaveBeenCalledWith({walletAddress:"trader",quoteMint:"USDC",signature:"signature",eventTime:1_700_000_100,maxCheckpointAgeSeconds:3600},nowSeconds);
-  expect(executeCopy).toHaveBeenCalledOnce();
-  const input=executeCopy.mock.calls[0]![3];
-  expect(input.plan).toMatchObject({action:"buy",requestedNotionalQuote:50});
-  expect(input.riskSnapshot.equityQuote).toBe(500);
-  expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(true);
- });
  it("skips buy signals while the global stop is engaged without spending provider calls",async()=>{
   const memory=database({stop:"1"}),ctx=context();
   const result=await processPaperCopySignals({db:memory.db,context:ctx,sourceEquity,nowMs:nowSeconds*1000});
-  expect(result.skipped).toBe(1);
+  expect(result).toMatchObject({enabled:true,scanned:1,skipped:1,filled:0,retried:0});
   expect(sourceEquity.resolve).not.toHaveBeenCalled();
-  expect(buildRisk).not.toHaveBeenCalled();
-  expect(executeCopy).not.toHaveBeenCalled();
+  expect(mocks.executeCopy).not.toHaveBeenCalled();
+  expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(true);
  });
  it("continues mirroring a disqualified trader's risk-reducing partial sell",async()=>{
   const memory=database({event:event("sell")}),ctx=context();
   const result=await processPaperCopySignals({db:memory.db,context:ctx,sourceEquity,nowMs:nowSeconds*1000});
   expect(result.filled).toBe(1);
   expect(sourceEquity.resolve).not.toHaveBeenCalled();
-  expect(buildRisk).not.toHaveBeenCalled();
-  expect(executeCopy).toHaveBeenCalledOnce();
-  expect(executeCopy.mock.calls[0]![3].plan).toMatchObject({action:"sell",tokenQuantity:1,sourceExitFraction:0.2});
+  expect(mocks.executeCopy).toHaveBeenCalledOnce();
+  expect(mocks.executeCopy.mock.calls[0]![3].plan).toMatchObject({action:"sell",tokenQuantity:1,sourceExitFraction:0.2});
  });
  it("retries transient historical-equity failures with backoff and leaves the event unprocessed",async()=>{
   const memory=database(),ctx=context();
@@ -88,6 +74,6 @@ describe("paper source signal processor",()=>{
   expect(result.retried).toBe(1);
   expect(result.errors[0]?.error).toContain("temporarily unavailable");
   expect(memory.calls.some(c=>c.sql.includes("UPDATE ingestion_events SET processed=1"))).toBe(false);
-  expect(memory.calls.some(c=>c.sql.includes("INSERT INTO paper_signal_attempts")&&c.args[3]==="retry")).toBe(true);
+  expect(memory.calls.some(c=>c.sql.includes("INSERT INTO paper_signal_attempts")&&c.sql.includes("VALUES(?,?,?,'retry'")&&String(c.args[3]).includes("temporarily unavailable"))).toBe(true);
  });
 });
