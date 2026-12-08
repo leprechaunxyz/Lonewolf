@@ -11,7 +11,7 @@ Production integration remains incomplete until the Worker securely reads the He
 
 ## Deployed operator backfill endpoint
 
-The Cloudflare Worker exposes an authenticated `POST /api/ingestion/backfill` action and a dashboard button. It scans active wallets in bounded batches, stores normalized events with `INSERT OR IGNORE`, and persists page cursors in D1. Each request is capped at 1–10 pages per wallet (dashboard default: 2); incomplete windows resume on the next run.
+The Cloudflare Worker exposes an authenticated `POST /api/ingestion/backfill` action and a dashboard button. It pages Parsed Events transaction history oldest-first, stores normalized events with `INSERT OR IGNORE`, and persists page cursors in D1. Each request is capped at 1–10 pages per wallet (dashboard default: 2); incomplete windows resume on the next run.
 
 The deployed normalizer is intentionally strict. It accepts SOL/WSOL-quoted swaps when the network fee is available in SOL, and can also accept USDC/USDT-quoted swaps when Jupiter Price API v3 supplies both SOL/USD and quote-asset/USD prices for fee conversion. If either price is missing, the transaction remains unknown rather than silently understating network costs. The optional `JUPITER_API_KEY` is a Worker secret; low-rate keyless access may be used for prototyping.
 
@@ -20,3 +20,7 @@ The operator must set `HELIUS_API_KEY` as a Worker secret before using the backf
 
 ## Why initial history is broader than the evaluation window
 A five-day PnL window alone cannot establish the cost basis of positions opened earlier. Initial full-history backfill is intended to reconstruct prior inventory and identify transfers or non-swap activity that make cost basis uncertain. The rolling five-day analytics layer filters completed trades by close time after the historical baseline is available. If the provider cannot return complete history, affected assets must remain marked incomplete and excluded from qualification rather than receiving invented cost basis.
+
+
+## Parser response contract
+Parsed Events history returns page objects containing `data` and `paginationToken`; individual transaction results are wrapped as `{ signature, parserStatus, parsed }`. The normalizer unwraps the parsed payload, accepts the documented `OK` parser status, and rejects parser errors. Chronological ascending order is required by the position ledger; descending or unordered history must not be replayed into cost basis.
