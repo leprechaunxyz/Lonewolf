@@ -42,9 +42,10 @@ export async function executePaperCopyPlan(
  const side=input.plan.action;
  let amount=side==="buy"?input.plan.allowedNotionalQuote:input.plan.tokenQuantity;
  if(side==="buy"){
-  if(!input.riskSnapshot||!input.riskLimits||input.globalStopEngaged===undefined||!input.readGlobalStop)throw new Error("Portfolio risk snapshot, limits and a live global-stop reader are required before a paper buy");
+  if(!input.riskSnapshot||!input.riskLimits||input.globalStopEngaged===undefined)throw new Error("Portfolio risk snapshot, limits and global stop state are required before a paper buy");
   const risk=evaluatePaperBuyRisk(input.riskSnapshot,input.riskLimits,input.globalStopEngaged);
   if(!risk.allowed)return {status:"skipped",reason:risk.reasons.join(",")};
+  if(!input.readGlobalStop)throw new Error("A live global-stop reader is required before a paper buy");
   const safety=await tokenSafety.evaluate(input.tokenMint);
   if(!safety.eligible)return {status:"skipped",reason:"token_safety_blocked: "+safety.reasons.join(",")};
   const slippageFactor=1+config.simulatedSlippageBps/10_000;
