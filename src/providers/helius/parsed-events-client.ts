@@ -49,8 +49,8 @@ export class HeliusParsedEventsClient {
       ...(request.paginationToken ? { paginationToken: request.paginationToken } : {}),
       ...(request.tokenAccounts ? { tokenAccounts: request.tokenAccounts } : {})
     };
-    if (!Number.isInteger(body.limit) || body.limit < 1 || body.limit > 1000) {
-      throw new RangeError("limit must be an integer between 1 and 1000");
+    if (!Number.isInteger(body.limit) || body.limit < 1 || body.limit > 100) {
+      throw new RangeError("limit must be an integer between 1 and 100");
     }
 
     const url = this.baseUrl + "/v1/parsed-events/scan?api-key=" + encodeURIComponent(this.options.apiKey);
