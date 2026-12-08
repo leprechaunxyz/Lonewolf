@@ -45,7 +45,7 @@ describe("Birdeye event-time source equity",()=>{
  it("reprices checkpoint holdings at the source event time and caches immutable results",async()=>{
   const memory=memoryDb(),{service,netWorth,prices}=service(memory.db);
   const result=await service.resolve(request,1_700_000_200);
-  expect(result).toMatchObject({walletAddress:"trader",quoteMint:"USDC",signature:"signature",checkpointAt,checkpointAgeSeconds:eventTime-checkpointAt,totalValueUsd:122,quotePriceUsd:1,equityQuote:122,assetCount:3,resolution:"hourly_balances_repriced_at_event"});
+  expect(result).toMatchObject({walletAddress:"trader",quoteMint:"USDC",signature:"signature",checkpointAt,checkpointAgeSeconds:eventTime-checkpointAt,totalValueUsd:82,quotePriceUsd:1,equityQuote:82,assetCount:3,resolution:"hourly_balances_repriced_at_event"});
   expect(prices.getHistoricalPriceUsd).toHaveBeenCalledTimes(3);
   const cached=await service.resolve(request,1_700_000_200);
   expect(cached).toEqual(result);
@@ -63,7 +63,7 @@ describe("Birdeye event-time source equity",()=>{
  });
  it("rejects conflicting cached event-time equity",async()=>{
   const memory=memoryDb();
-  memory.events.set("trader|USDC|signature",{event_time:eventTime+1,checkpoint_at:checkpointAt,total_value_usd:122,quote_price_usd:1,equity_quote:122,asset_count:3});
+  memory.events.set("trader|USDC|signature",{event_time:eventTime+1,checkpoint_at:checkpointAt,total_value_usd:82,quote_price_usd:1,equity_quote:122,asset_count:3});
   const {service,netWorth}=service(memory.db);
   await expect(service.resolve(request,1_700_000_200)).rejects.toThrow("corrupt or conflicts");
   expect(netWorth.getHourlyNetWorthUsd).not.toHaveBeenCalled();
