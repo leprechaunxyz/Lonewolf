@@ -106,6 +106,7 @@ export class LoneWolfEngine {
           const following=await rebalanceFollowingTraders(this.env.DB);
           await this.state.storage.put("lastFollowingRebalance",following);
           await this.state.storage.delete("lastFollowingRebalanceError");
+          if(!following.configured)corePipelineHealthy=false;
         }catch(error){
           corePipelineHealthy=false;
           await this.state.storage.put("lastFollowingRebalanceError",error instanceof Error?error.message:"Following rebalance failed");
