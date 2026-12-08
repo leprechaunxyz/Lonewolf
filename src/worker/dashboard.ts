@@ -40,7 +40,7 @@ button,input{font:inherit}button{cursor:pointer}.shell{max-width:1440px;margin:a
         <input id="watchLabel" maxlength="48" placeholder="Label (optional)" style="flex:1;min-width:120px;background:#090f15;border:1px solid var(--line);color:var(--text);padding:10px;border-radius:8px">
         <button class="button safe" type="submit">Add wallet</button>
       </form>
-      <p id="watchMessage" style="font-size:11px;color:var(--muted)"></p>
+      <p id="watchMessage" style="font-size:11px;color:var(--muted)"></p>\n      <p style="font-size:11px;color:var(--muted)">Active wallets can qualify for following. Paused and rejected wallets stay monitored for source exits, but new buys are blocked.</p>
       <div class="actions"><button class="button" type="button" id="backfillBtn">Run historical wallet backfill</button><span id="backfillMessage" style="font-size:11px;color:var(--muted)"></span></div>
       <div class="actions" style="margin-top:8px"><button class="button" type="button" id="rebuildBtn">Rebuild positions &amp; P&amp;L</button><span id="rebuildMessage" style="font-size:11px;color:var(--muted)"></span></div>
       <div class="table-wrap"><table><thead><tr><th>Wallet</th><th>Label</th><th>Status</th><th>Added</th><th>Monitoring control</th></tr></thead><tbody id="watchlist"><tr><td colspan="5" class="empty">No wallets added yet.</td></tr></tbody></table></div>
