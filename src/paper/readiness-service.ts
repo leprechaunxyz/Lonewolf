@@ -32,7 +32,7 @@ export async function evaluatePaperReadiness(
  if(counts.activeWallets===0)blockers.push("no_active_source_wallets");
  if(counts.qualifiedFollowedTraders===0)blockers.push("no_qualified_followed_traders");
  if(counts.completeRiskStates===0)blockers.push("no_complete_lifetime_risk_states");
- blockers.push("event_time_source_equity_precision_policy_unresolved");
- blockers.push("paper_signal_to_order_engine_not_integrated");
+ const paused=await db.prepare("SELECT value FROM app_settings WHERE key='trading_paused'").first<{value:string}>();
+ if(paused?.value!=="0")blockers.push("global_stop_engaged_new_buys_paused");
  return {ready:blockers.length===0,blockers,missingSettings,counts,mode};
 }
