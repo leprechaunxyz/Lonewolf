@@ -16,7 +16,11 @@ export async function rebalanceFollowingTraders(db:D1QueryBinding):Promise<Follo
   db.prepare("SELECT value FROM risk_configuration WHERE key='base_quote_mint' AND enabled=1").first<Settings>(),
   db.prepare("SELECT value FROM risk_configuration WHERE key='max_active_traders' AND enabled=1").first<Settings>()
  ]);
- if(!quote?.value||!limit?.value)return {configured:false,reason:"base_quote_mint_or_max_active_traders_not_configured",quoteMint:quote?.value??null,maximum:null,eligible:0,selected:[],demoted:[]};
+ if(!quote?.value||!limit?.value){
+  const followed=(await db.prepare("SELECT address FROM trader_profiles WHERE status='following'").all<{address:string}>()).results??[];
+  await db.prepare("UPDATE trader_profiles SET status='candidate',updated_at=datetime('now') WHERE status='following'").run();
+  return {configured:false,reason:"base_quote_mint_or_max_active_traders_not_configured",quoteMint:quote?.value??null,maximum:null,eligible:0,selected:[],demoted:followed.map(row=>row.address)};
+ }
  const maximum=Number(limit.value);
  if(!Number.isInteger(maximum)||maximum<1||maximum>20)throw new Error("max_active_traders is invalid");
  const rows=(await db.prepare("SELECT p.address,p.status,p.qualification_status,p.score,p.rolling_net_pnl,p.completed_trades,r.disqualified,r.history_complete FROM trader_profiles p LEFT JOIN trader_base_quote_risk_state r ON r.wallet_address=p.address AND r.base_quote_mint=? WHERE p.quote_mint=? AND p.status IN ('candidate','following')").bind(quote.value,quote.value).all<CandidateRow>()).results??[];
