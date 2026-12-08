@@ -5,7 +5,13 @@ export type RiskSettingKey =
   | "max_total_open_exposure_quote" | "max_token_exposure_quote"
   | "max_trader_exposure_quote" | "max_position_exposure_quote"
   | "minimum_operating_reserve_quote" | "profit_sweep_threshold_quote"
-  | "profit_sweep_amount_quote";
+  | "profit_sweep_amount_quote" | "scoring_weight_return" | "scoring_weight_win_rate"
+  | "scoring_weight_profit_factor" | "scoring_weight_drawdown" | "scoring_weight_sample_reliability"
+  | "target_return_fraction" | "target_profit_factor" | "target_maximum_drawdown_fraction"
+  | "minimum_trade_sample" | "require_verified_tokens" | "minimum_token_organic_score"
+  | "minimum_token_liquidity_usd" | "require_mint_authority_disabled"
+  | "require_freeze_authority_disabled" | "maximum_top_holders_percentage"
+  | "reject_provider_suspicious_flag";
 
 const numericRules:Record<Exclude<RiskSettingKey,"mode"|"base_quote_mint">,{min:number;max?:number;integer?:boolean}> = {
  max_active_traders:{min:1,max:20,integer:true},
@@ -29,6 +35,7 @@ export function validateRiskSetting(key:string,value:string):{key:RiskSettingKey
   if(value!=="observe")throw new Error("Only observe mode is available until paper execution is connected; live mode is disabled.");
   return {key,value};
  }
+ if(booleanKeys.has(key)){if(value!=="true"&&value!=="false")throw new Error(key+" must be true or false.");return {key:key as RiskSettingKey,value};}
  if(key==="base_quote_mint"){
   if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value))throw new Error("base_quote_mint must be a valid-looking Solana mint address.");
   return {key,value};
