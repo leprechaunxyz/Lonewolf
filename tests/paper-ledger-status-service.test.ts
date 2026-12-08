@@ -12,12 +12,12 @@ function replayRecords():PaperReplayRecord[]{
   notional_quote:fill.notionalQuote,fee_quote:fill.feeQuote,realized_pnl_quote:fill.realizedPnlQuote,filled_at:fill.filledAt
  }}});
 }
-function database(options:{baseline?:any;records?:PaperReplayRecord[];fillCount?:number;planned?:number}={}){
+function database(options:{baseline?:any;records?:PaperReplayRecord[];fillCount?:number;planned?:number;state?:any}={}){
  const records=options.records??[],baseline=Object.prototype.hasOwnProperty.call(options,"baseline")?options.baseline:{quote_mint:"USDC",initial_capital_quote:100};
  return {prepare:(sql:string)=>{
   const statement:any={
    bind(){return statement},
-   async first(){if(sql.includes("paper_runtime_baseline"))return baseline;if(sql.includes("paper_fills"))return {count:options.fillCount??records.length};if(sql.includes("paper_orders"))return {count:options.planned??0};return null;},
+   async first(){if(sql.includes("paper_runtime_baseline"))return baseline;if(sql.includes("paper_portfolio_state"))return options.state??null;if(sql.includes("paper_fills"))return {count:options.fillCount??records.length};if(sql.includes("paper_orders"))return {count:options.planned??0};return null;},
    async all(){if(sql.includes("FROM paper_orders o JOIN paper_fills"))return {results:records.map(r=>({trader_address:r.traderAddress,order_token_mint:r.request.tokenMint,order_quote_mint:r.request.quoteMint,order_side:r.request.side,requested_quantity:r.request.tokenQuantity,request_json:JSON.stringify(r.request),...r.fill}))};return {results:[]};},
    async run(){return {meta:{changes:0}}}
   };return statement;
@@ -44,5 +44,10 @@ describe("paper ledger status",()=>{
  });
  it("fails closed when fills exist without the frozen baseline",async()=>{
   await expect(getPaperLedgerStatus(database({baseline:null,records:replayRecords(),fillCount:2}))).rejects.toThrow("baseline is missing");
+ });
+
+ it("reports the most recent liquidation mark and daily net PnL",async()=>{
+  const status=await getPaperLedgerStatus(database({state:{daily_date:"2026-12-08",daily_start_equity_quote:100,peak_equity_quote:115,last_equity_quote:112,updated_at:"2026-12-08 12:00:00"}}));
+  expect(status).toMatchObject({lastEquityQuote:112,dailyNetPnlQuote:12,peakEquityQuote:115,dailyDate:"2026-12-08",riskMarkUpdatedAt:"2026-12-08 12:00:00"});
  });
 });
