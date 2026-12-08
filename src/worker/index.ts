@@ -1,0 +1,122 @@
+import { DASHBOARD_HTML } from "./dashboard.js";
+
+interface D1Result<T = Record<string, unknown>> {
+  results?: T[];
+  success?: boolean;
+  meta?: { changes?: number };
+}
+interface D1Statement {
+  bind(...values: unknown[]): D1Statement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  run(): Promise<D1Result>;
+}
+interface D1Database {
+  prepare(query: string): D1Statement;
+}
+interface Env {
+  DB: D1Database;
+  ADMIN_TOKEN?: string;
+  MODE?: string;
+}
+
+const json = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
+      return new Response(DASHBOARD_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (request.method === "GET" && url.pathname === "/manifest.webmanifest") {
+      return new Response(JSON.stringify({
+        name: "LONE WOLF Operator Console", short_name: "LONE WOLF", start_url: "/",
+        display: "standalone", background_color: "#090d12", theme_color: "#090d12",
+        description: "Private Solana trading operations dashboard"
+      }), { headers: { "content-type": "application/manifest+json" } });
+    }
+    if (request.method === "GET" && url.pathname === "/sw.js") {
+      return new Response("const CACHE='lonewolf-shell-v1';self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['/','/manifest.webmanifest']))));self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(u.pathname.startsWith('/api/'))return;e.respondWith(fetch(e.request).catch(()=>caches.match(e.request)))})", {
+        headers: { "content-type": "application/javascript", "cache-control": "no-cache" }
+      });
+    }
+    if (request.method === "GET" && url.pathname === "/api/health") {
+      return json({ ok: true, service: "lonewolf-api", mode: env.MODE ?? "observe", liveExecutionAvailable: false });
+    }
+    if (!url.pathname.startsWith("/api/")) return json({ error: "Not found" }, 404);
+    const auth = await authorize(request, env);
+    if (!auth.ok) return json({ error: auth.error }, auth.status);
+
+    try {
+      if (request.method === "GET" && url.pathname === "/api/dashboard") {
+        const [traders, candidates, positions, setting, audit] = await Promise.all([
+          count(env.DB, "trader_profiles", "status = 'following'"),
+          count(env.DB, "trader_profiles", "status = 'candidate'"),
+          count(env.DB, "positions", "quantity > 0"),
+          env.DB.prepare("SELECT value FROM app_settings WHERE key = 'trading_paused'").first<{value:string}>(),
+          env.DB.prepare("SELECT value FROM app_settings WHERE key = 'operating_mode'").first<{value:string}>()
+        ]);
+        return json({
+          mode: audit?.value ?? "observe",
+          tradingPaused: setting?.value !== "0",
+          liveTradingEnabled: false,
+          portfolioEquityQuote: null,
+          dailyNetPnlQuote: null,
+          activeTraders: traders,
+          candidateTraders: candidates,
+          openPositions: positions
+        });
+      }
+      if (request.method === "GET" && url.pathname === "/api/traders") {
+        const result = await env.DB.prepare("SELECT address,status,score,rolling_net_pnl,win_rate,completed_trades,consecutive_losses,disqualification_reason,updated_at FROM trader_profiles ORDER BY CASE status WHEN 'following' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END, score DESC LIMIT 200").all();
+        return json({ items: result.results ?? [] });
+      }
+      if (request.method === "GET" && url.pathname === "/api/positions") {
+        const result = await env.DB.prepare("SELECT trader_address,token_mint,quote_mint,quantity,average_cost_quote,cost_basis_quote,unrealized_pnl_quote,updated_at FROM positions WHERE quantity > 0 ORDER BY updated_at DESC LIMIT 200").all();
+        return json({ items: result.results ?? [] });
+      }
+      if (request.method === "GET" && url.pathname === "/api/events") {
+        const result = await env.DB.prepare("SELECT actor,action,details_json,created_at FROM audit_log ORDER BY id DESC LIMIT 30").all();
+        return json({ items: result.results ?? [] });
+      }
+      if (request.method === "POST" && url.pathname === "/api/control/stop") {
+        await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('trading_paused','1',datetime('now')) ON CONFLICT(key) DO UPDATE SET value='1',updated_at=datetime('now')").run();
+        await audit(env.DB, "operator", "GLOBAL_STOP_ENGAGED", {});
+        return json({ ok: true, message: "Global stop engaged. New exposure is paused." });
+      }
+      if (request.method === "POST" && url.pathname === "/api/control/resume") {
+        const body = await request.json() as { confirmation?: string };
+        if (body.confirmation !== "RESUME LONE WOLF") return json({ error: "Explicit confirmation phrase required" }, 400);
+        await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('trading_paused','0',datetime('now')) ON CONFLICT(key) DO UPDATE SET value='0',updated_at=datetime('now')").run();
+        await audit(env.DB, "operator", "GLOBAL_STOP_CLEARED", { liveExecutionAvailable: false });
+        return json({ ok: true, message: "Pause cleared. Observe mode remains active; live execution is unavailable." });
+      }
+      return json({ error: "Not found" }, 404);
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "Internal error" }, 500);
+    }
+  }
+};
+
+async function authorize(request: Request, env: Env): Promise<{ok:true}|{ok:false;status:number;error:string}> {
+  if (!env.ADMIN_TOKEN) return { ok: false, status: 503, error: "Operator access is not configured" };
+  const supplied = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  const [expectedHash, suppliedHash] = await Promise.all([
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.ADMIN_TOKEN)),
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(supplied))
+  ]);
+  const a = new Uint8Array(expectedHash), b = new Uint8Array(suppliedHash);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.min(a.length, b.length); i += 1) diff |= a[i]! ^ b[i]!;
+  return diff === 0 ? { ok: true } : { ok: false, status: 401, error: "Unauthorized" };
+}
+
+async function count(db: D1Database, table: "trader_profiles" | "positions", where: string): Promise<number> {
+  const row = await db.prepare("SELECT COUNT(*) AS count FROM " + table + " WHERE " + where).first<{count:number}>();
+  return row?.count ?? 0;
+}
+async function audit(db: D1Database, actor: string, action: string, details: unknown): Promise<void> {
+  await db.prepare("INSERT INTO audit_log(actor,action,details_json) VALUES(?,?,?)")
+    .bind(actor, action, JSON.stringify(details)).run();
+}
