@@ -3,7 +3,7 @@ export type RiskSettingKey =
   | "minimum_win_rate" | "minimum_profit_factor" | "maximum_drawdown_fraction"
   | "max_daily_loss_quote" | "max_portfolio_drawdown_fraction"
   | "max_total_open_exposure_quote" | "max_token_exposure_quote"
-  | "max_trader_exposure_quote" | "max_position_exposure_quote"
+  | "max_trader_exposure_quote" | "max_position_exposure_quote" | "minimum_net_profit_quote"
   | "minimum_operating_reserve_quote" | "profit_sweep_threshold_quote" | "profit_sweep_amount_quote"
   | "scoring_weight_return" | "scoring_weight_win_rate" | "scoring_weight_profit_factor"
   | "scoring_weight_drawdown" | "scoring_weight_sample_reliability"
@@ -34,6 +34,7 @@ const numericRules: Record<NumericRiskSettingKey, {min:number;max?:number;intege
   max_token_exposure_quote:{min:0.00000001},
   max_trader_exposure_quote:{min:0.00000001},
   max_position_exposure_quote:{min:0.00000001},
+  minimum_net_profit_quote:{min:0},
   minimum_operating_reserve_quote:{min:0},
   profit_sweep_threshold_quote:{min:0.00000001},
   profit_sweep_amount_quote:{min:0.00000001},
@@ -86,6 +87,7 @@ export const RISK_SETTING_DESCRIPTIONS:Record<RiskSettingKey,string>={
   max_token_exposure_quote:"Maximum open notional per token.",
   max_trader_exposure_quote:"Maximum open notional attributed to one source trader.",
   max_position_exposure_quote:"Maximum notional for one copied position.",
+  minimum_net_profit_quote:"Minimum five-day net PnL required for candidate qualification, in the base quote asset.",
   minimum_operating_reserve_quote:"Cash reserve that orders and profit sweeps must preserve.",
   profit_sweep_threshold_quote:"Realized net-profit threshold that makes a withdrawal eligible.",
   profit_sweep_amount_quote:"Maximum configured amount for an automatic profit sweep.",
