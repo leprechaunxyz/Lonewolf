@@ -4,11 +4,11 @@ import type {D1QueryBinding} from "../src/worker/helius-service.js";
 
 describe("following trader rebalance",()=>{
  it("uses normalized base-quote risk state when selecting qualified traders",async()=>{
-  const statements:Array<{sql:string;values:unknown[]}>= [];
+  const prepared:string[]=[];
   const db={prepare:(sql:string)=>{
-   let values:unknown[]=[];
+   prepared.push(sql);
    const statement={
-    bind(...args:unknown[]){values=args;return statement;},
+    bind(..._args:unknown[]){return statement;},
     async first<T>(){
      if(sql.includes("base_quote_mint"))return {value:"USDC"} as T;
      if(sql.includes("max_active_traders"))return {value:"3"} as T;
@@ -20,13 +20,13 @@ describe("following trader rebalance",()=>{
      ] as T[]};
      return {results:[] as T[]};
     },
-    async run(){statements.push({sql,values});return {meta:{changes:1}};}
+    async run(){return {meta:{changes:1}};}
    };
    return statement;
   }} as unknown as D1QueryBinding;
 
   const result=await rebalanceFollowingTraders(db);
   expect(result.selected).toEqual(["wallet-a"]);
-  expect(selectionSql).toContain("trader_base_quote_risk_state");
+  expect(prepared.some(sql=>sql.includes("LEFT JOIN trader_base_quote_risk_state")&&sql.includes("r.base_quote_mint=?"))).toBe(true);
  });
 });
