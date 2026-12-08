@@ -7,7 +7,7 @@ import type {PaperD1Database} from "../src/storage/d1-paper-store.js";
 import type {JupiterPaperQuoteProvider} from "../src/paper/jupiter-quote-provider.js";
 const request:PaperOrderRequest={idempotencyKey:"fill-1",side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",tokenQuantity:2,referencePriceQuote:2,quoteTimestamp:1000,now:1010,maxQuoteAgeMs:1000,simulatedSlippageBps:0,feeQuote:0.1};
 function makeRuntime(records:PaperReplayRecord[]){
- const executor=new PaperExecutor({USDC:100});executor.execute(request);
+ const executor=new PaperExecutor({USDC:100});executor.execute(request,"trader-1");
  const store={listFilledOrderRequests:vi.fn().mockResolvedValue(records)} as unknown as D1PaperStore;
  return {executor,store,initialCash:{USDC:100},restoredFills:1,cancelledOrphanedOrders:0,poisoned:false} as PaperRuntime;
 }
