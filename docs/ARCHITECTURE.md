@@ -1,26 +1,29 @@
-# Architecture — initial direction
+# Architecture — current implementation
 
-Cloudflare is preferred in the product specification, but this is not a production decision until runtime and state guarantees are validated.
+Cloudflare Worker, D1, and a Durable Object are the current implementation target. This is still a staged system; the current deployed Worker is not yet synchronized with the latest GitHub source.
 
 ## Logical components
-1. Activity ingestion: historical and streaming Solana wallet activity adapters.
-2. Normalization: canonical wallet events; filter transfers, LP actions, routing artifacts, airdrops, and unrelated activity.
-3. Position reconstruction: token-level position changes and cost basis from ordered, deduplicated events.
-4. Trader analytics: rolling five-day net PnL, trade distribution, drawdown, activity, and copyability.
-5. Selection: explainable candidate ranking; proposed initial maximum of three active traders.
-6. Copy planner: proportional source allocation subject to our own caps.
-7. Risk engine: trader rules, independent portfolio controls, and global stop.
-8. Execution adapter: future Jupiter integration, initially behind a paper-execution interface.
-9. Ledger and audit log: source events, decisions, orders, fills, costs, PnL, and operator actions.
-10. Operator dashboard: mobile-friendly status, watchlist, positions, risk, settings, and prominent stop control.
+1. Activity ingestion: Helius historical parsed-event adapter with resumable pagination.
+2. Normalization: canonical wallet events; unrelated transfers, LP actions, airdrops, and ambiguous activity do not become trusted swaps.
+3. Position reconstruction: ordered, deduplicated token-level position changes, average-cost basis, quote-asset separation, and integrity flags.
+4. Trader analytics: rolling five-day completed-cycle performance and lifetime risk state.
+5. Discovery and selection: program-based wallet discovery, candidate scoring, qualification, and continuous following-set rebalancing.
+6. Copy planner: proportional source allocation and proportional partial/full exit planning.
+7. Risk engine: trader disqualification, portfolio limits, global stop, token safety, and quote/inventory integrity checks.
+8. Paper execution: quote-only Jupiter pricing, simulated slippage/fees, durable order/fill ledger, replay/reconciliation, and event-scoped idempotency.
+9. Event-time source valuation: hourly Birdeye wallet inventory checkpoint repriced with historical token prices at the source trade timestamp. This is bounded hourly-balance approximation, not exact intra-hour balance reconstruction.
+10. Operator dashboard: mobile-friendly status, discovery queue, watchlist, positions, settings, audit history, readiness diagnostics, and stop control.
+11. Profit-sweep planner: eligibility and idempotency only; no signing or transfer executor.
 
 ## Processing guarantees
 - Events and execution requests may be duplicated, delayed, reordered, or missed.
 - Use stable event identifiers and idempotency keys.
 - Persist events and checkpoints before acknowledging progress.
-- Make state transitions explicit and recoverable after restart or RPC interruption.
-- Do not assume a simple request/response serverless handler is an always-on trading engine.
-- Separate observe, paper, and live modes behind explicit boundaries.
+- Paper signal attempts persist retry state with backoff; a durable fill is recovered before an event is acknowledged after a crash.
+- Source sells use the source position immediately before the source event and the copied trader's durable position to mirror partial exits.
+- The engine processes new buys only for currently qualified followed traders; risk-reducing sells may still be processed for demoted/disqualified traders with copied inventory.
+- Do not assume a simple request/response serverless handler is an always-on low-latency trading engine.
+- Observe, paper, and live modes remain separate. Live is disabled.
 
 ## Security boundaries
 - Dedicated limited-capital trading wallet only; never use the primary wallet as bot signer.
@@ -29,5 +32,5 @@ Cloudflare is preferred in the product specification, but this is not a producti
 - Live execution and automated withdrawals remain disabled until explicit authorization.
 - Profit sweeps must use realized, settled ledger profit, preserve reserves, use a verified allowlisted destination, and be idempotent.
 
-## Runtime validation
-Test execution duration, scheduling, durable storage, transaction/concurrency semantics, WebSocket/RPC reconnects, replay/backpressure, secret isolation, signing model, monitoring, and recovery before selecting infrastructure.
+## Deployment validation
+The source-event-to-paper-order implementation is unit-tested and typechecked, but the deployed Cloudflare Worker is not yet synchronized with GitHub source. The Worker public route is not enabled, the admin token is not configured, and the alarm-driven paper path has not received production end-to-end validation. Apply migrations and verify bindings, provider secrets, readiness, event processing, replay, and recovery before enabling paper mode.
