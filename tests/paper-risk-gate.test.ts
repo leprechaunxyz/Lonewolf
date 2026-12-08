@@ -19,5 +19,6 @@ describe("paper portfolio risk gate",()=>{
   expect(evaluatePaperBuyRisk({...snapshot,equityQuote:99,peakEquityQuote:100},{...limits,maxPortfolioDrawdownFraction:0},false).allowed).toBe(false);
   expect(()=>evaluatePaperBuyRisk({...snapshot,cashQuote:-1},limits,false)).toThrow();
   expect(()=>evaluatePaperBuyRisk({...snapshot,equityQuote:101,peakEquityQuote:100},limits,false)).toThrow();
+  expect(()=>evaluatePaperBuyRisk(snapshot,{...limits,maxPortfolioDrawdownFraction:1.1},false)).toThrow(/cannot exceed 1/);
  });
 });
