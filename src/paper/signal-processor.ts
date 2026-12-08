@@ -49,7 +49,7 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    if(event.blockTime<baseline.started_at){await skip(db,row.event_id,attempt,"source_event_predates_paper_runtime_baseline");result.skipped++;continue;}
    if(event.blockTime<nowSeconds-context.configuration.maxSignalAgeSeconds){await skip(db,row.event_id,attempt,"source_signal_expired");result.skipped++;continue;}
    if(event.blockTime>nowSeconds+30){await skip(db,row.event_id,attempt,"source_event_timestamp_in_future");result.skipped++;continue;}
-   if(event.quoteMint!==context.configuration.quoteMint){await skip(db,row.event_id,attempt,"quote_asset_not_configured");result.skipped++;continue;}
+   const baseQuoteMint=context.configuration.quoteMint;
    const riskState=await db.prepare("SELECT history_complete,disqualified FROM trader_base_quote_risk_state WHERE wallet_address=? AND base_quote_mint=?")
     .bind(row.wallet_address,context.configuration.quoteMint).first<RiskStateRow>();
    if(event.side==="buy"&&(!riskState||riskState.history_complete!==1)){await retry(db,row.event_id,attempt,"source_trader_cross_quote_risk_history_incomplete",nowSeconds);result.retried++;continue;}
@@ -69,7 +69,7 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
      await skip(db,row.event_id,attempt,"source_trader_not_eligible_for_new_buys");result.skipped++;continue;
     }
     const snapshot=await buildPaperRiskSnapshot(context.runtime,db,context.quotes,{
-     traderAddress:row.wallet_address,tokenMint:event.tokenMint,quoteMint:event.quoteMint,
+     traderAddress:row.wallet_address,tokenMint:event.tokenMint,quoteMint:baseQuoteMint,
      maxQuoteAgeMs:context.configuration.execution.maxQuoteAgeMs,
      simulatedSlippageBps:context.configuration.execution.simulatedSlippageBps,
      feeBps:context.configuration.execution.feeBps,
@@ -82,14 +82,15 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
      plan={action:"skip",reason:risk.reasons.join(",")};
     }else{
      const equity=await sourceEquity.resolve({
-      walletAddress:row.wallet_address,quoteMint:event.quoteMint,signature:event.signature,eventTime:event.blockTime,
+      walletAddress:row.wallet_address,quoteMint:baseQuoteMint,signature:event.signature,eventTime:event.blockTime,
       maxCheckpointAgeSeconds:context.configuration.sourceEquityMaxCheckpointAgeSeconds
      },nowSeconds);
-     const requestedNotional=(event.quoteAmount!/equity.equityQuote)*riskSnapshot.equityQuote;
+     const sourceTradeNotionalBase=await context.quoteConverter.convert(event.quoteAmount!,event.quoteMint,baseQuoteMint,event.blockTime);
+     const requestedNotional=(sourceTradeNotionalBase/equity.equityQuote)*riskSnapshot.equityQuote;
      if(!Number.isFinite(requestedNotional)||requestedNotional<=0)throw new Error("Source proportional allocation is invalid");
-     const sizingQuote=await context.quotes.getReferencePrice({side:"buy",tokenMint:event.tokenMint,quoteMint:event.quoteMint,amount:requestedNotional});
+     const sizingQuote=await context.quotes.getReferencePrice({side:"buy",tokenMint:event.tokenMint,quoteMint:baseQuoteMint,amount:requestedNotional});
      plan=planCopyBuy({
-      sourceTradeNotionalQuote:event.quoteAmount!,sourcePortfolioEquityQuote:equity.equityQuote,
+      sourceTradeNotionalQuote:sourceTradeNotionalBase,sourcePortfolioEquityQuote:equity.equityQuote,
       ourPortfolioEquityQuote:riskSnapshot.equityQuote,executionPriceQuotePerToken:sizingQuote.referencePriceQuotePerToken,
       maxAllowedNotionalQuote:risk.maximumAdditionalNotionalQuote,traderDisqualified:false,
       portfolioAllowsNewExposure:true,tokenSafetyApproved:true
@@ -98,13 +99,13 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    }else{
     const sourceBefore=await getSourcePositionBeforeEvent(db,row.wallet_address,event.tokenMint,event.quoteMint,event.slot,event.eventIndex);
     if(event.tokenAmount!>sourceBefore+1e-9){await skip(db,row.event_id,attempt,"source_sell_exceeds_reconstructed_position");result.skipped++;continue;}
-    const ourPosition=await getPaperTraderPosition(context.runtime,row.wallet_address,event.tokenMint,event.quoteMint);
+    const ourPosition=await getPaperTraderPosition(context.runtime,row.wallet_address,event.tokenMint,baseQuoteMint);
     plan=planCopySell({sourcePositionBefore:sourceBefore,sourceQuantitySold:event.tokenAmount!,ourCurrentPosition:ourPosition});
    }
    if(plan.action==="skip"){await skip(db,row.event_id,attempt,plan.reason);result.skipped++;continue;}
    const idempotencyKey="paper:"+row.event_id+":attempt:"+attempt;
    const executed=await executePaperCopyPlan(context.runtime,context.quotes,context.tokenSafety,{
-    traderAddress:row.wallet_address,idempotencyKey,tokenMint:event.tokenMint,quoteMint:event.quoteMint,plan,
+    traderAddress:row.wallet_address,idempotencyKey,tokenMint:event.tokenMint,quoteMint:baseQuoteMint,plan,
     ...(riskSnapshot?{riskSnapshot,riskLimits:context.configuration.riskLimits,globalStopEngaged}:{})
    },context.configuration.execution);
    if(executed.status==="skipped"){await skip(db,row.event_id,attempt,executed.reason);result.skipped++;continue;}
