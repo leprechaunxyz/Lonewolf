@@ -1,54 +1,51 @@
 # Deployment and operator setup
 
-## Target topology
-- Cloudflare Worker: dashboard and authenticated API.
-- Cloudflare D1: trader, position, event, audit, and sweep records.
-- Helius: historical parsed wallet activity; API key stored only as a Worker secret.
-- Later: Helius webhook/stream ingestion, paper execution service, and an independently reviewed signing provider.
+## Current deployed state — 8 December 2026
 
-## Current security behavior
-- Dashboard is served by the Worker.
-- All API routes except `/api/health` require a bearer token.
-- If `ADMIN_TOKEN` is missing, protected API routes fail closed with HTTP 503.
-- The dashboard stores the token in sessionStorage only and provides a lock button.
-- Live execution is hard-coded unavailable. There is no signer or transaction submission route.
-- The emergency stop and resume actions are auditable; resume does not enable live trading.
-
-## Provisioned Cloudflare resources (2026-12-08)
-- D1 database: `lonewolf-db`
+- Cloudflare D1 database: `lonewolf-db`
 - D1 database ID: `4807a3f1-9a88-4a5b-90bd-b2f1f53c8c1c`
-- Worker: `lonewolf-operator`
-- Worker URL: https://lonewolf-operator.leprechaunxyz.workers.dev
-- Migrations `0001_initial.sql` and `0002_ingestion_and_paper.sql` have been applied to this D1 database.
-- Worker is deployed with D1 binding `DB` and SQLite-backed Durable Object namespace `LoneWolfEngine` bound as `ENGINE`.
-- The Durable Object runs bounded observe-mode wallet ingestion on a 15-minute alarm after the operator starts it from the dashboard.
-- Worker has no `ADMIN_TOKEN` secret yet. All protected API routes fail closed with HTTP 503 until you set one.
+- Worker script: `lonewolf-operator`
+- Durable Object namespace: `LoneWolfEngine`
+- The Worker script was deployed earlier with an observe-only implementation. It is **not synchronized with the current GitHub source**, which now includes a paper signal processor. Do not assume the deployed Worker runs the paper engine.
+- The account currently has no workers.dev subdomain enabled for this Worker and no custom Worker domain route. There is no verified public dashboard URL.
+- The protected API requires an `ADMIN_TOKEN`; the secret has not been configured in the current deployment record. Protected routes should remain fail-closed.
+- The D1 database contains the current paper order/fill, risk, discovery, event-time equity, and paper signal retry tables. Migrations 0014 and 0015 were applied directly through the D1 API on 8 December 2026.
+- The database has no `d1_migrations` history table. Do not run `wrangler d1 migrations apply` against this existing database until the baseline and already-applied migrations have been reconciled. Blindly applying the full migration directory could fail or duplicate schema changes.
 
-## One required operator action
-In Cloudflare Dashboard:
-1. Open Workers & Pages → `lonewolf-operator` → Settings → Variables and Secrets.
-2. Add a secret named `ADMIN_TOKEN`.
-3. Generate a long random value (at least 32 random bytes), save it in your password manager, and never put it in GitHub or browser source.
-4. Redeploy if Cloudflare asks you to.
+## Current source-code capabilities
 
-Then open the Worker URL and sign in with that token. The dashboard stores it only in the current browser session.
+The GitHub source contains:
+- Helius historical ingestion, normalized source events, position reconstruction, trader qualification, and discovery.
+- Quote-only Jupiter paper pricing.
+- Birdeye hourly wallet inventory and historical price adapters for event-time source-equity estimation.
+- Jupiter + Birdeye token-safety checks.
+- Persistent paper execution with replay, reconciliation, and idempotency.
+- Portfolio-wide risk gating, a global stop, and a source-event-to-paper-order processor.
+- A Durable Object code path that invokes paper processing only when the operator explicitly selects `paper` mode.
 
-## Remaining provider configuration
-Set `HELIUS_API_KEY` as a Worker secret after creating a Helius account/API key. Optionally set `JUPITER_API_KEY` as a Worker secret for higher Jupiter Price API rate limits; keyless price access is only suitable for low-rate prototyping. The backfill uses Jupiter prices to convert SOL network fees into USDC/USDT quote assets when both prices are available. Do not add the Helius key to GitHub or chat.
+GitHub Actions typecheck and unit tests pass for the current implementation. This does not prove that the latest source has been deployed or that production bindings, provider secrets, and alarms work end-to-end.
 
-## Security
-Keep the Worker protected by its operator token and preferably Cloudflare Access before sharing the URL. Do not enable live execution; no live signer or transaction submission exists.
+## Security behavior
+
+- Live execution is hard-coded unavailable. There is no live signer or transaction-submission route.
+- Paper execution has no wallet, signer, or transaction-broadcast capability.
+- All API routes except `/api/health` require a bearer token.
+- If `ADMIN_TOKEN` is missing, protected API routes must fail closed.
+- The global stop is initialized as engaged. It blocks new paper buys while allowing risk-reducing sells.
+- Never use the primary wallet as a bot signer. Never provide or store its seed phrase/private key.
+
+## Required deployment work
+
+1. Reconcile D1 schema and migration history. Create a documented baseline before using Wrangler migrations.
+2. Build/deploy the current GitHub source to `lonewolf-operator`, including the new paper modules and Durable Object engine. Verify the deployed module bundle matches the repository commit.
+3. Configure a workers.dev subdomain or an explicitly selected custom domain. Do not expose the dashboard until the operator route is protected.
+4. Configure `ADMIN_TOKEN`, `HELIUS_API_KEY`, and `BIRDEYE_API_KEY` as Worker secrets. Optionally configure `JUPITER_API_KEY` for higher API rate limits. Never put secrets in GitHub or chat.
+5. Sign in and verify `/api/health`, D1, Durable Object binding, provider connectivity, and paper readiness.
+6. Rebuild the followed source wallets and confirm complete history and position integrity.
+7. Configure every required paper setting: base quote, initial capital, quote age, simulated slippage, fees, price-impact limit, source-equity checkpoint age, all portfolio limits, reserve, and all token-safety thresholds.
+8. Confirm the paper readiness report has no blockers. Keep the global stop engaged until ready to begin simulation.
+9. Run end-to-end paper tests covering buys, partial exits, full exits, provider failures, restart/replay, D1 persistence failure, and global-stop behavior.
 
 ## Not production-ready
-This dashboard/API is an operator shell and persistence foundation. It does not yet ingest real wallet activity, value positions, run a paper portfolio, or place trades. Do not fund a trading wallet or enable live trading on the basis of this release.
 
-
-## First operator setup
-1. Open the Worker URL. The public login screen calls `GET /api/health` and shows whether `ADMIN_TOKEN`, `HELIUS_API_KEY`, D1, and the Durable Object binding are present. It never reveals secret values.
-2. In Cloudflare Worker Settings → Variables and Secrets, add `ADMIN_TOKEN` as a long random secret and `HELIUS_API_KEY` from the Helius dashboard.
-3. Reload the Worker URL and sign in with the admin token.
-4. Add source wallet addresses to the watchlist. The ingestion engine only processes addresses explicitly added to this list.
-5. Start historical backfill and wait for a complete wallet-history window before trusting reconstructed positions or quote-specific performance. Parser errors mark the wallet history incomplete and block its PnL.
-6. Configure the base quote, candidate qualification, scoring weights, exposure limits, and loss limits in the dashboard. All settings are unset until explicitly entered; five scoring weights must total 1.
-
-The console remains observe-only. Paper mode is blocked until paper execution is integrated; live trading and profit withdrawals are not available yet. The 15-minute Durable Object alarm is an ingestion/reconstruction cadence, not a low-latency copy-trading execution guarantee.
+The current Worker deployment is not synchronized with the current source, and the public dashboard route is not enabled. Paper mode has not been activated or validated end-to-end in the deployed Worker. Live execution, signing, and automated profit transfers remain unavailable. Do not fund a trading wallet or enable live trading.
