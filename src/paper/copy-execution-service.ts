@@ -36,7 +36,8 @@ export async function executePaperCopyPlan(
  const amount=side==="buy"?input.plan.allowedNotionalQuote:input.plan.tokenQuantity;
  if(!Number.isFinite(amount)||amount<=0)throw new RangeError("Paper copy plan amount must be positive and finite");
  const quote=await provider.getReferencePrice({side,tokenMint:input.tokenMint,quoteMint:input.quoteMint,amount});
- if(quote.priceImpactFraction!==null&&quote.priceImpactFraction>config.maxPriceImpactFraction){
+ if(quote.priceImpactFraction===null)throw new Error("Jupiter quote price impact is unavailable; paper order is blocked");
+ if(quote.priceImpactFraction>config.maxPriceImpactFraction){
   throw new Error("Jupiter quote price impact exceeds the configured paper limit");
  }
  const tokenQuantity=side==="buy"?amount/quote.referencePriceQuotePerToken:amount;
