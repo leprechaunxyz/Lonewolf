@@ -75,8 +75,12 @@ export class LoneWolfEngine {
         const result=await runWatchlistBackfill(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,2);
         backfillResult=result;
         await this.state.storage.put("lastRun",result);
-        await this.state.storage.delete("lastBackfillError");
-        if(Array.isArray(result.errors)&&result.errors.length>0)corePipelineHealthy=false;
+        if(result.errors.length>0){
+          corePipelineHealthy=false;
+          await this.state.storage.put("lastBackfillError",result.errors.length+" wallet backfill error(s): "+result.errors.slice(0,3).map(item=>item.walletAddress+": "+item.error).join(" | "));
+        }else{
+          await this.state.storage.delete("lastBackfillError");
+        }
       }catch(error){
         corePipelineHealthy=false;
         await this.state.storage.put("lastBackfillError",error instanceof Error?error.message:"Watchlist backfill failed");
@@ -84,8 +88,12 @@ export class LoneWolfEngine {
       try{
         const rebuild=await rebuildWalletPositions(this.env.DB,backfillResult.completedWallets,this.env.BIRDEYE_API_KEY?{historicalPriceProvider:new BirdeyeHistoricalPriceClient({apiKey:this.env.BIRDEYE_API_KEY})}:{});
         await this.state.storage.put("lastRebuild",rebuild);
-        await this.state.storage.delete("lastRebuildError");
-        if(Array.isArray(rebuild.errors)&&rebuild.errors.length>0)corePipelineHealthy=false;
+        if(Array.isArray(rebuild.errors)&&rebuild.errors.length>0){
+          corePipelineHealthy=false;
+          await this.state.storage.put("lastRebuildError",rebuild.errors.length+" wallet rebuild error(s): "+rebuild.errors.slice(0,3).map(item=>item.walletAddress+": "+item.error).join(" | "));
+        }else{
+          await this.state.storage.delete("lastRebuildError");
+        }
       }catch(error){
         corePipelineHealthy=false;
         await this.state.storage.put("lastRebuildError",error instanceof Error?error.message:"Position rebuild failed");
