@@ -78,7 +78,7 @@ export class PaperExecutor {
     if (executionPriceQuote <= 0) throw new RangeError("Simulated execution price must be positive");
     const notionalQuote = request.tokenQuantity * executionPriceQuote;
     if(!Number.isFinite(executionPriceQuote)||!Number.isFinite(notionalQuote)||notionalQuote<=0)throw new RangeError("Paper execution price and notional must remain finite and positive");
-    if(request.feeQuote>notionalQuote)throw new RangeError("Paper fees cannot exceed gross trade proceeds or notional");
+    if(request.feeQuote>notionalQuote)throw new RangeError("Paper fees exceed gross proceeds or notional");
     const key = request.tokenMint + ":" + request.quoteMint;
     const traderKey = traderAddress + "|" + key;
     const current = this.traderPositions.get(traderKey) ?? {
