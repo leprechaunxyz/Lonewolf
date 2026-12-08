@@ -22,8 +22,8 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 - Profit-sweep eligibility planner with realized-profit, reserve, allowlist, authorization, and duplicate-trigger guards; no transfer executor.
 - Cloudflare D1 schema and repositories for watchlists, ingestion events/checkpoints, positions, paper orders/fills, source-equity valuation, paper signal retries, risk settings, audit log, and sweep records.
 - Durable Object engine source uses a 15-minute observe interval and a 1-minute interval only in explicitly enabled paper mode; paper signals still expire at the configured maximum age.
-- Mobile-friendly operator dashboard source with wallet discovery queue, trader/position views, risk settings, audit history, and emergency controls.
-- GitHub Actions typecheck and unit-test workflow.
+- Mobile-friendly operator dashboard source with wallet discovery queue, trader/position views, risk settings, audit history, emergency controls, paper readiness blockers, and a read-only reconciled paper ledger.
+- GitHub Actions dependency audit, typecheck, Worker compilation, unit tests, and a downloadable compiled Worker artifact.
 
 The source code and unit tests are not proof of a fully deployed product. The current Cloudflare Worker is not synchronized with the latest GitHub source; its public route is not enabled, and the dashboard has not received production end-to-end validation. Paper mode is not enabled. Do not fund a trading wallet or enable live trading.
 
@@ -50,6 +50,7 @@ Requires Node.js 22+.
 ~~~sh
 npm install
 npm run typecheck
+npm run build:worker
 npm test
 ~~~
 
