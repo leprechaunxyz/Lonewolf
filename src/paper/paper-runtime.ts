@@ -41,7 +41,7 @@ export async function executePersistentPaperOrder(
   catch(error){
    runtime.poisoned=true;
    runtime.poisonReason=error instanceof Error?error.message:"Could not persist stop-blocked order rejection";
-   throw new PaperExecutionBlockedError("global_stop_engaged_order_rejection_persistence_failed: "+(error instanceof Error?error.message:"unknown rejection persistence failure"));
+   throw new PaperExecutionBlockedError("stop-blocked planned order could not be rejected: global_stop_engaged_order_rejection_persistence_failed: "+(error instanceof Error?error.message:"unknown rejection persistence failure"));
   }
   throw new PaperExecutionBlockedError("global_stop_engaged");
  }
