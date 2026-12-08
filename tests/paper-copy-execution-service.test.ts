@@ -21,7 +21,7 @@ describe("paper copy execution service",()=>{
   expect(result.status).toBe("filled");
   if(result.status==="filled"){
    expect(result.fill.tokenQuantity).toBe(5);
-   expect(result.fill.feeQuote).toBeCloseTo(0.02);
+   expect(result.fill.feeQuote).toBeCloseTo(0.0201);
    expect(result.fill.mode).toBe("paper");
   }
   expect(quotes.getReferencePrice).toHaveBeenCalledWith({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",amount:10});
@@ -57,7 +57,7 @@ describe("paper copy execution service",()=>{
   const tightLimits={...riskLimits,maxTotalOpenExposureQuote:25};
   const result=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:7",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits:tightLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:20,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config);
   expect(result.status).toBe("filled");
-  expect(quotes.getReferencePrice).toHaveBeenCalledWith({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",amount:5});
-  if(result.status==="filled")expect(result.fill.tokenQuantity).toBeCloseTo(2.5);
+  expect(quotes.getReferencePrice).toHaveBeenCalledWith({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",amount:5/1.01});
+  if(result.status==="filled")expect(result.fill.tokenQuantity).toBeCloseTo((5/1.01)/2);
  });
 });
