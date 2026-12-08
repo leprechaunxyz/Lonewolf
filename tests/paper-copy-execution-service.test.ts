@@ -12,7 +12,7 @@ function runtime(){
  return {executor:new PaperExecutor({USDC:100}),store,initialCash:{USDC:100},restoredFills:0,cancelledOrphanedOrders:0,poisoned:false} as PaperRuntime;
 }
 function provider(priceImpactFraction:number|null=0.01){
- return {getReferencePrice:vi.fn().mockResolvedValue({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",referencePriceQuotePerToken:2,quoteTimestamp:100,receivedAt:110,priceImpactFraction,provider:"jupiter"})} as unknown as JupiterPaperQuoteProvider;
+ return {getReferencePrice:vi.fn(async(request:any)=>({side:request.side,tokenMint:request.tokenMint,quoteMint:request.quoteMint,referencePriceQuotePerToken:2,quoteTimestamp:100,receivedAt:110,priceImpactFraction,provider:"jupiter"}))} as unknown as JupiterPaperQuoteProvider;
 }
 describe("paper copy execution service",()=>{
  it("executes a risk-approved proportional buy using a fresh quote-only price",async()=>{
@@ -59,5 +59,14 @@ describe("paper copy execution service",()=>{
   expect(result.status).toBe("filled");
   expect(quotes.getReferencePrice).toHaveBeenCalledWith({side:"buy",tokenMint:"TOKEN",quoteMint:"USDC",amount:5/1.01});
   if(result.status==="filled")expect(result.fill.tokenQuantity).toBeCloseTo((5/1.01)/2);
+ });
+
+ it("allows a risk-reducing partial sell without buy-risk context",async()=>{
+  const rt=runtime();
+  rt.executor.execute({...request,idempotencyKey:"seed-position"});
+  const quotes=provider();
+  const result=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:8",tokenMint:"TOKEN",quoteMint:"USDC",plan:{action:"sell",tokenQuantity:1,sourceExitFraction:0.5}},config);
+  expect(result.status).toBe("filled");
+  expect(quotes.getReferencePrice).toHaveBeenCalledWith({side:"sell",tokenMint:"TOKEN",quoteMint:"USDC",amount:1});
  });
 });
