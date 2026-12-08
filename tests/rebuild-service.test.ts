@@ -41,7 +41,7 @@ describe("rebuildWalletPositions",()=>{
 
  it("excludes tokens touched by transfers or oversells from trusted positions",async()=>{
   const events=[
-   event("b-transfer","TOKEN-B","buy",1,5,10,{classification:"transfer",side:undefined,tokenAmount:undefined,quoteAmount:undefined,feeQuoteAmount:undefined,tokenMint:undefined,affectedMints:["TOKEN-B"]}),
+   {eventId:"b-transfer",signature:"b-transfer",slot:1,eventIndex:0,blockTime:1_700_000_000,walletAddress:"wallet",classification:"transfer",affectedMints:["TOKEN-B"]},
    event("b-buy","TOKEN-B","buy",2,5,10),
    event("c-buy","TOKEN-C","buy",3,2,10),
    event("c-over","TOKEN-C","sell",4,3,20)
