@@ -4,6 +4,7 @@ import {PaperExecutor} from "../src/paper/paper-executor.js";
 import type {PaperRuntime} from "../src/paper/paper-runtime.js";
 import type {D1PaperStore} from "../src/storage/d1-paper-store.js";
 import type {JupiterPaperQuoteProvider} from "../src/paper/jupiter-quote-provider.js";
+import type {PaperTokenSafetyService} from "../src/paper/token-safety-service.js";
 const config={maxQuoteAgeMs:1000,simulatedSlippageBps:100,feeBps:10,fixedFeeQuote:0.01,maxPriceImpactFraction:0.05};
 const riskSnapshot={equityQuote:100,cashQuote:80,dailyNetPnlQuote:0,peakEquityQuote:100,totalOpenExposureQuote:20,tokenOpenExposureQuote:5,traderOpenExposureQuote:10,positionOpenExposureQuote:0};
 const riskLimits={maxDailyLossQuote:10,maxPortfolioDrawdownFraction:0.2,maxTotalOpenExposureQuote:100,maxTokenExposureQuote:40,maxTraderExposureQuote:30,maxPositionExposureQuote:20,minimumOperatingReserveQuote:10};
@@ -11,13 +12,13 @@ function runtime(){
  const store={createOrder:vi.fn().mockResolvedValue({status:"planned"}),recordFill:vi.fn().mockResolvedValue("inserted"),rejectOrder:vi.fn()} as unknown as D1PaperStore;
  return {executor:new PaperExecutor({USDC:100}),store,initialCash:{USDC:100},restoredFills:0,cancelledOrphanedOrders:0,poisoned:false} as PaperRuntime;
 }
-function provider(priceImpactFraction:number|null=0.01){
+function safety(eligible=true){return {evaluate:vi.fn().mockResolvedValue({eligible,reasons:eligible?[]:["unsafe"]})} as unknown as PaperTokenSafetyService}\nfunction provider(priceImpactFraction:number|null=0.01){
  return {getReferencePrice:vi.fn(async(request:any)=>({side:request.side,tokenMint:request.tokenMint,quoteMint:request.quoteMint,referencePriceQuotePerToken:2,quoteTimestamp:100,receivedAt:110,priceImpactFraction,provider:"jupiter"}))} as unknown as JupiterPaperQuoteProvider;
 }
 describe("paper copy execution service",()=>{
  it("executes a risk-approved proportional buy using a fresh quote-only price",async()=>{
   const rt=runtime(),quotes=provider();
-  const result=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:1:buy",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:20,allowedNotionalQuote:10,tokenQuantity:5,capped:true}},config);
+  const result=await executePaperCopyPlan(rt,quotes,safety(),{traderAddress:"trader",idempotencyKey:"sig:1:buy",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:20,allowedNotionalQuote:10,tokenQuantity:5,capped:true}},config);
   expect(result.status).toBe("filled");
   if(result.status==="filled"){
    expect(result.fill.tokenQuantity).toBe(5);
@@ -28,19 +29,19 @@ describe("paper copy execution service",()=>{
  });
  it("executes partial exits and returns explicit skips without quoting",async()=>{
   const rt=runtime(),quotes=provider();
-  const skipped=await executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:2",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"skip",reason:"trader_disqualified"}},config);
+  const skipped=await executePaperCopyPlan(rt,quotes,safety(),{traderAddress:"trader",idempotencyKey:"sig:2",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"skip",reason:"trader_disqualified"}},config);
   expect(skipped).toEqual({status:"skipped",reason:"trader_disqualified"});
   expect(quotes.getReferencePrice).not.toHaveBeenCalled();
  });
  it("blocks quotes above the configured price impact and rejects invalid config",async()=>{
   const rt=runtime(),quotes=provider(0.1);
-  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:3",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact");
-  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:4",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},{...config,maxPriceImpactFraction:2})).rejects.toThrow("explicitly configured");
+  await expect(executePaperCopyPlan(rt,quotes,safety(),{traderAddress:"trader",idempotencyKey:"sig:3",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact");
+  await expect(executePaperCopyPlan(rt,quotes,safety(),{traderAddress:"trader",idempotencyKey:"sig:4",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},{...config,maxPriceImpactFraction:2})).rejects.toThrow("explicitly configured");
  });
 
  it("blocks a paper order when Jupiter omits price impact",async()=>{
   const rt=runtime(),quotes=provider(null);
-  await expect(executePaperCopyPlan(rt,quotes,{traderAddress:"trader",idempotencyKey:"sig:5",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact is unavailable");
+  await expect(executePaperCopyPlan(rt,quotes,safety(),{traderAddress:"trader",idempotencyKey:"sig:5",tokenMint:"TOKEN",quoteMint:"USDC",riskSnapshot,riskLimits,globalStopEngaged:false,plan:{action:"buy",requestedNotionalQuote:10,allowedNotionalQuote:10,tokenQuantity:5,capped:false}},config)).rejects.toThrow("price impact is unavailable");
   expect(rt.store.createOrder).not.toHaveBeenCalled();
  });
 
