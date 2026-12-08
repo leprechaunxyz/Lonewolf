@@ -37,7 +37,6 @@ describe("trader scoring", () => {
     expect(()=>scoreTraderCandidate({...performance,grossPnlQuote:100,netPnlQuote:110},weights,targets)).toThrow(/cannot exceed grossPnlQuote/);
     expect(()=>scoreTraderCandidate({...performance,netPnlQuote:139},weights,targets)).toThrow(/does not reconcile with gross PnL and fees/);
     expect(()=>scoreTraderCandidate({...performance,consecutiveLosses:6},weights,targets)).toThrow(/win\/loss counts are inconsistent/);
-    expect(()=>scoreTraderCandidate({...performance,netPnlQuote:139},weights,targets)).toThrow(/does not reconcile with gross PnL and fees/);
   });
   it("ranks by score with deterministic address tie-break", () => {
     const a = scoreTraderCandidate(performance, weights, targets);
