@@ -36,11 +36,11 @@ export class HeliusDasClient {
    items.push(...pageItems);
    if(total!==undefined&&items.length>=total){
     if(items.length!==total)throw new Error("Helius DAS inventory pagination returned duplicate or excess assets");
-    return {items,total,nativeBalance};
+    return {items,total,...(nativeBalance?{nativeBalance}:{})};
    }
    if(pageItems.length<PAGE_SIZE){
     if(total!==undefined&&items.length!==total)throw new Error("Helius DAS inventory pagination ended before the reported total");
-    return {items,...(total===undefined?{}:{total}),nativeBalance};
+    return {items,...(total===undefined?{}:{total}),...(nativeBalance?{nativeBalance}:{})};
    }
   }
   throw new Error("Wallet asset inventory exceeds the supported pagination safety limit; valuation is incomplete");
