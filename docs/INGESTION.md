@@ -1,6 +1,6 @@
 # Wallet ingestion and backfill
 
-The Helius backfill orchestrator scans a bounded Unix-time range, processes provider pages, normalizes each transaction conservatively, invokes a caller-supplied durable event sink, and saves a resumable pagination checkpoint after each page. A page budget prevents one invocation from running indefinitely.
+The Helius backfill orchestrator initially scans all available wallet history from Unix epoch zero to establish position baselines, then advances incrementally from the last completed checkpoint. Trader qualification still uses a rolling five-day window. It processes provider pages, normalizes each transaction conservatively, invokes a durable event sink, and saves a resumable pagination checkpoint after each page. A page budget prevents one invocation from running indefinitely.
 
 The caller must implement idempotent event persistence using the canonical event ID and save the checkpoint only after all events in the page have been durably stored. If a run crashes before checkpoint persistence, the page may be replayed; event-level deduplication must make replay safe.
 
@@ -16,3 +16,7 @@ The Cloudflare Worker exposes an authenticated `POST /api/ingestion/backfill` ac
 The deployed normalizer is intentionally strict. It accepts SOL/WSOL-quoted swaps when the network fee is available in SOL, and can also accept USDC/USDT-quoted swaps when Jupiter Price API v3 supplies both SOL/USD and quote-asset/USD prices for fee conversion. If either price is missing, the transaction remains unknown rather than silently understating network costs. The optional `JUPITER_API_KEY` is a Worker secret; low-rate keyless access may be used for prototyping.
 
 The operator must set `HELIUS_API_KEY` as a Worker secret before using the backfill button. No automatic cron ingestion is enabled yet; scans are manually triggered and remain observe-only.
+
+
+## Why initial history is broader than the evaluation window
+A five-day PnL window alone cannot establish the cost basis of positions opened earlier. Initial full-history backfill is intended to reconstruct prior inventory and identify transfers or non-swap activity that make cost basis uncertain. The rolling five-day analytics layer filters completed trades by close time after the historical baseline is available. If the provider cannot return complete history, affected assets must remain marked incomplete and excluded from qualification rather than receiving invented cost basis.
