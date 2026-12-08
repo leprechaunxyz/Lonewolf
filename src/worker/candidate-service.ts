@@ -3,6 +3,7 @@ import type { RollingTraderPerformance } from "../analytics/rolling-performance.
 import type { D1QueryBinding } from "./helius-service.js";
 
 interface SettingRow {key:string;value:string}
+interface TraderRiskStateRow {history_complete:number;disqualified:number;disqualification_reasons:string}
 interface PerformanceRow {
  wallet_address:string;quote_mint:string;window_start:number;window_end:number;
  completed_trades:number;wins:number;losses:number;win_rate:number;
@@ -34,6 +35,21 @@ export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses
    await db.prepare("UPDATE trader_profiles SET qualification_status='unscored',qualification_reason='risk_configuration_incomplete',quote_mint=?,updated_at=datetime('now') WHERE address=?")
     .bind(quoteMint,address).run();
    result.unscored++;continue;
+  }
+  const riskState=await db.prepare("SELECT history_complete,disqualified,disqualification_reasons FROM trader_risk_state WHERE wallet_address=? AND quote_mint=?")
+   .bind(address,quoteMint).first<TraderRiskStateRow>();
+  if(!riskState||riskState.history_complete!==1){
+   await db.prepare("UPDATE trader_profiles SET qualification_status='unscored',qualification_reason='trader_risk_history_incomplete',quote_mint=?,updated_at=datetime('now') WHERE address=?")
+    .bind(quoteMint,address).run();
+   result.unscored++;continue;
+  }
+  if(riskState.disqualified===1){
+   let reasons:string[]=[];
+   try{const parsed=JSON.parse(riskState.disqualification_reasons);if(Array.isArray(parsed))reasons=parsed.filter((reason):reason is string=>typeof reason==="string");}catch{}
+   const reason=reasons.length?reasons.join(","):"trader_risk_disqualified";
+   await db.prepare("UPDATE trader_profiles SET status='disqualified',qualification_status='not_qualified',qualification_reason=?,quote_mint=?,updated_at=datetime('now') WHERE address=?")
+    .bind(reason,quoteMint,address).run();
+   result.unqualified++;continue;
   }
   const row=await db.prepare("SELECT wallet_address,quote_mint,window_start,window_end,completed_trades,wins,losses,win_rate,gross_pnl_quote,net_pnl_quote,fees_quote,profit_factor,max_drawdown_quote,max_drawdown_fraction,consecutive_losses,average_return_fraction FROM trader_quote_performance WHERE wallet_address=? AND quote_mint=? ORDER BY window_end DESC LIMIT 1")
    .bind(address,quoteMint).first<PerformanceRow>();
