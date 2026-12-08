@@ -23,4 +23,8 @@ A five-day PnL window alone cannot establish the cost basis of positions opened 
 
 
 ## Parser response contract
-Parsed Events history returns page objects containing `data` and `paginationToken`; individual transaction results are wrapped as `{ signature, parserStatus, parsed }`. The normalizer unwraps the parsed payload, accepts the documented `OK` parser status, and rejects parser errors. Chronological ascending order is required by the position ledger; descending or unordered history must not be replayed into cost basis.
+Parsed Events history returns page objects containing `data` and `paginationToken`; individual transaction results are wrapped as `{ signature, parserStatus, parsed }`. The normalizer unwraps the parsed payload, accepts the documented `OK` parser status, and rejects parser errors. It handles timestamp/block-time variants and token transfer amounts represented either as UI amounts or raw amount plus decimals. Chronological ascending order is required by the position ledger; descending or unordered history must not be replayed into cost basis.
+
+
+## Provider coverage caveat
+Helius documents a token-account ownership-metadata limitation for older history (before slot 111,491,819, approximately December 2022). The `balanceChanged` token-account filter may omit older token-account-only transactions. Consequently, “full history” means all history returned by the provider under the configured filters, not a mathematical guarantee of complete wallet inception history. Any affected token with unexplained transfers, missing opening inventory, or oversells is marked incomplete and excluded from trusted position/PnL calculations. This limitation must remain visible in operational reporting.
