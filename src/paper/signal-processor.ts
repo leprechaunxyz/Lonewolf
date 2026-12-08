@@ -7,7 +7,7 @@ import type {PaperRuntimeContext} from "./runtime-factory.js";
 import type {D1QueryBinding} from "../worker/helius-service.js";
 import type {WalletActivityEvent} from "../ingestion/events.js";
 import type {BirdeyeEventTimeSourceEquityService} from "./event-time-source-equity-service.js";
-interface PendingEventRow {event_id:string;wallet_address:string;slot:number;event_index:number;payload_json:string;trader_status:string;qualification_status:string|null}
+interface PendingEventRow {event_id:string;wallet_address:string;slot:number;event_index:number;payload_json:string;trader_status:string;qualification_status:string|null;watchlist_status:string|null}
 interface AttemptRow {attempts:number;status:"retry"|"filled"|"skipped";reason:string|null}
 interface RiskStateRow {history_complete:number;disqualified:number}
 interface GlobalStopRow {value:string}
@@ -30,7 +30,7 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
  const stop=await db.prepare("SELECT value FROM app_settings WHERE key='trading_paused'").first<GlobalStopRow>();
  const globalStopEngaged=stop?.value!=="0";
  const pending=(await db.prepare(
-  "SELECT e.event_id,e.wallet_address,e.slot,e.event_index,e.payload_json,p.status AS trader_status,p.qualification_status FROM ingestion_events e JOIN trader_profiles p ON p.address=e.wallet_address LEFT JOIN paper_signal_attempts a ON a.event_id=e.event_id WHERE e.provider='helius' AND e.classification='swap_trade' AND e.processed=0 AND p.status IN ('following','candidate','disqualified','rejected') AND (a.event_id IS NULL OR (a.status='retry' AND a.next_attempt_at<=?) OR a.status IN ('filled','skipped')) AND NOT EXISTS (SELECT 1 FROM ingestion_events earlier WHERE earlier.wallet_address=e.wallet_address AND earlier.provider='helius' AND earlier.classification='swap_trade' AND earlier.processed=0 AND (earlier.slot<e.slot OR (earlier.slot=e.slot AND earlier.event_index<e.event_index))) ORDER BY e.slot,e.event_index LIMIT ?"
+  "SELECT e.event_id,e.wallet_address,e.slot,e.event_index,e.payload_json,p.status AS trader_status,p.qualification_status,w.status AS watchlist_status FROM ingestion_events e JOIN trader_profiles p ON p.address=e.wallet_address LEFT JOIN wallet_watchlist w ON w.wallet_address=p.address LEFT JOIN paper_signal_attempts a ON a.event_id=e.event_id WHERE e.provider='helius' AND e.classification='swap_trade' AND e.processed=0 AND p.status IN ('following','candidate','disqualified','rejected') AND (a.event_id IS NULL OR (a.status='retry' AND a.next_attempt_at<=?) OR a.status IN ('filled','skipped')) AND NOT EXISTS (SELECT 1 FROM ingestion_events earlier WHERE earlier.wallet_address=e.wallet_address AND earlier.provider='helius' AND earlier.classification='swap_trade' AND earlier.processed=0 AND (earlier.slot<e.slot OR (earlier.slot=e.slot AND earlier.event_index<e.event_index))) ORDER BY e.slot,e.event_index LIMIT ?"
  ).bind(nowSeconds,maxEvents).all<PendingEventRow>()).results??[];
  const result:PaperSignalProcessorResult={enabled:true,scanned:pending.length,filled:0,skipped:0,retried:0,errors:[]};
  for(const row of pending){
@@ -71,7 +71,7 @@ export async function processPaperCopySignals(options:PaperSignalProcessorOption
    let plan:CopyPlan;
    let riskSnapshot:Awaited<ReturnType<typeof buildPaperRiskSnapshot>>["snapshot"]|undefined;
    if(event.side==="buy"){
-    if(row.trader_status!=="following"||row.qualification_status!=="qualified"||riskState?.disqualified===1){
+    if(row.watchlist_status!=="active"||row.trader_status!=="following"||row.qualification_status!=="qualified"||riskState?.disqualified===1){
      await skip(db,row.event_id,attempt,"source_trader_not_eligible_for_new_buys");result.skipped++;continue;
     }
     const snapshot=await buildPaperRiskSnapshot(context.runtime,db,context.quotes,{
