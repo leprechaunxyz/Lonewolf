@@ -36,7 +36,7 @@ export function evaluatePaperBuyRisk(
  if(globalStopEngaged)reasons.push("global_stop_engaged");
  if(snapshot.dailyNetPnlQuote<=-limits.maxDailyLossQuote)reasons.push("daily_loss_limit_reached");
  const drawdown=snapshot.peakEquityQuote>0?(snapshot.peakEquityQuote-snapshot.equityQuote)/snapshot.peakEquityQuote:0;
- if(drawdown>=limits.maxPortfolioDrawdownFraction&&limits.maxPortfolioDrawdownFraction>0)reasons.push("portfolio_drawdown_limit_reached");
+ if(drawdown>limits.maxPortfolioDrawdownFraction)reasons.push("portfolio_drawdown_limit_reached");
  const capacities=[
   limits.maxTotalOpenExposureQuote-snapshot.totalOpenExposureQuote,
   limits.maxTokenExposureQuote-snapshot.tokenOpenExposureQuote,
