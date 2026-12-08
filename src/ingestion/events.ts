@@ -28,6 +28,8 @@ export interface WalletActivityEvent {
   quoteAmount?: number;
   feeQuoteAmount?: number;
   sourceTraderAddress?: string;
+  /** Token mints touched by non-swap activity; these invalidate simple swap-only cost basis. */
+  affectedMints?: string[];
 }
 
 export function validateWalletActivityEvent(event: WalletActivityEvent): void {
