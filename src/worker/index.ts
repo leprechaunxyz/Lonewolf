@@ -79,8 +79,11 @@ export default {
         if (typeof body.key !== "string" || typeof body.value !== "string") return json({error:"key and value are required strings"},400);
         const setting = validateRiskSetting(body.key,body.value);
         if (setting.key === "base_quote_mint" || setting.key === "paper_initial_capital_quote") {
-          const existingOrders = await env.DB.prepare("SELECT COUNT(*) AS count FROM paper_orders").first<{count:number}>();
-          if ((existingOrders?.count ?? 0) > 0) return json({error:"Base quote and paper starting capital are locked after the first paper order."},409);
+          const [baseline,existingOrders] = await Promise.all([
+            env.DB.prepare("SELECT singleton_id FROM paper_runtime_baseline WHERE singleton_id=1").first<{singleton_id:number}>(),
+            env.DB.prepare("SELECT COUNT(*) AS count FROM paper_orders").first<{count:number}>()
+          ]);
+          if (baseline || (existingOrders?.count ?? 0) > 0) return json({error:"Base quote and paper starting capital are locked once the paper runtime baseline is created."},409);
         }
         const weightKeys = ["scoring_weight_return","scoring_weight_win_rate","scoring_weight_profit_factor","scoring_weight_drawdown","scoring_weight_sample_reliability"];
         if (weightKeys.includes(setting.key)) {
