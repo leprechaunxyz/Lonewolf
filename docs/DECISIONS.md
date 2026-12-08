@@ -22,6 +22,7 @@
 - Data/indexer provider and historical coverage.
 - Position reconstruction across protocols and accounts.
 - Safe replacement policy when positions remain open.
+- Exact action for already-open copied positions after trader disqualification: source-exit-only versus forced liquidation, trigger timing, quote freshness, and failure handling. Current paper processor blocks new buys for disqualified traders and continues mirroring source sells; it does not yet force-close remaining copied inventory.
 - Stale/illiquid trade handling and minimum expected edge.
 - Signing and key-management architecture.
 - Production runtime and persistence selection.
