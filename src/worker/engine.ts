@@ -6,6 +6,7 @@ import type { D1QueryBinding } from "./helius-service.js";
 import { createPaperRuntimeContext } from "../paper/runtime-factory.js";
 import { BirdeyeEventTimeSourceEquityService } from "../paper/event-time-source-equity-service.js";
 import { processPaperCopySignals } from "../paper/signal-processor.js";
+import { refreshPaperPortfolioRiskSnapshot } from "../paper/risk-snapshot-service.js";
 
 interface EngineStorage {
   get<T>(key: string): Promise<T | undefined>;
@@ -75,6 +76,19 @@ export class LoneWolfEngine {
           try{
             const context=await createPaperRuntimeContext(this.env.DB,this.env.JUPITER_API_KEY,this.env.BIRDEYE_API_KEY);
             const sourceEquity=BirdeyeEventTimeSourceEquityService.fromApiKey(this.env.DB,this.env.BIRDEYE_API_KEY);
+            try{
+              await refreshPaperPortfolioRiskSnapshot(context.runtime,this.env.DB,context.quotes,{
+                quoteMint:context.configuration.quoteMint,
+                maxQuoteAgeMs:context.configuration.execution.maxQuoteAgeMs,
+                simulatedSlippageBps:context.configuration.execution.simulatedSlippageBps,
+                feeBps:context.configuration.execution.feeBps,
+                fixedFeeQuote:context.configuration.execution.fixedFeeQuote,
+                maxPriceImpactFraction:context.configuration.execution.maxPriceImpactFraction
+              },nowMs);
+              await this.state.storage.delete("lastPaperRiskMarkError");
+            }catch(error){
+              await this.state.storage.put("lastPaperRiskMarkError",error instanceof Error?error.message:"Paper portfolio mark failed");
+            }
             const paper=await processPaperCopySignals({db:this.env.DB,context,sourceEquity,nowMs,maxEvents:20});
             await this.state.storage.put("lastPaperSignalRun",paper);
             await this.state.storage.delete("lastPaperSignalError");
@@ -104,6 +118,7 @@ export class LoneWolfEngine {
       lastFollowingRebalance: await this.state.storage.get("lastFollowingRebalance") ?? null,
       lastPaperSignalRun: await this.state.storage.get("lastPaperSignalRun") ?? null,
       lastPaperSignalError: await this.state.storage.get<string>("lastPaperSignalError") ?? null,
+      lastPaperRiskMarkError: await this.state.storage.get<string>("lastPaperRiskMarkError") ?? null,
       lastError: await this.state.storage.get<string>("lastError") ?? null,
       mode: (await this.env.DB.prepare("SELECT value FROM risk_configuration WHERE key='mode' AND enabled=1").first<{value:string}>())?.value ?? "observe",
       liveExecutionAvailable: false,
