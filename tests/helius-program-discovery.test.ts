@@ -25,7 +25,9 @@ describe("Helius program wallet discovery",()=>{
    .mockResolvedValueOnce({data:[tx],paginationToken:null,scan:{scannedTransactions:500,matchedTransactions:20,creditsCharged:11}});
   const client={scanAddress} as unknown as HeliusParsedEventsClient;
   const result=await scanSolanaSwapPrograms(client,{startTime:1796740000,endTime:1796760000,maxPagesPerProgram:2,programs:[SOLANA_SWAP_PROGRAMS[0]!]});
-  expect(result).toMatchObject({programsScanned:1,pagesScanned:2,scannedTransactions:1500,matchedTransactions:120,creditsCharged:22,complete:true,evidence:[{walletAddress:wallet,signature:"signature-1"}]});
+  expect(result).toMatchObject({programsScanned:1,pagesScanned:2,scannedTransactions:1500,matchedTransactions:120,creditsCharged:22,complete:true});
+  expect(result.evidence.map(item=>item.walletAddress).sort()).toEqual([wallet,other].sort());
+  expect(result.evidence.every(item=>item.signature==="signature-1")).toBe(true);
   expect(scanAddress).toHaveBeenCalledTimes(2);
   expect(scanAddress.mock.calls[0]![0]).toMatchObject({address:SOLANA_SWAP_PROGRAMS[0]!.id,returnShape:"transactions",status:"succeeded",budget:{maxScannedTransactions:10000}});
   expect(scanAddress.mock.calls[1]![0]).toMatchObject({paginationToken:"next"});
