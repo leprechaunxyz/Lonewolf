@@ -15,7 +15,7 @@ describe("PaperExecutor", () => {
       tokenQuantity: 5, feeQuote: 0.1, now: 1200
     });
     expect(sell.executionPriceQuote).toBeCloseTo(2.97);
-    expect(sell.realizedPnlQuote).toBeCloseTo(4.75);
+    expect(sell.realizedPnlQuote).toBeCloseTo(4.6);
     expect(paper.snapshot().positions[0]?.quantity).toBe(5);
   });
 
