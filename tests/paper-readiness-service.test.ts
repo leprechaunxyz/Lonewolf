@@ -4,6 +4,7 @@ import type {D1QueryBinding} from "../src/worker/helius-service.js";
 const settings=[
  {key:"mode",value:"observe",enabled:1},{key:"base_quote_mint",value:"USDC",enabled:1},
  {key:"paper_initial_capital_quote",value:"100",enabled:1},{key:"paper_max_quote_age_ms",value:"5000",enabled:1},
+ {key:"paper_max_signal_age_seconds",value:"900",enabled:1},
  {key:"paper_simulated_slippage_bps",value:"50",enabled:1},{key:"paper_fee_bps",value:"10",enabled:1},
  {key:"paper_fixed_fee_quote",value:"0",enabled:1},{key:"paper_max_price_impact_fraction",value:"0.02",enabled:1}
 ];
