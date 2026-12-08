@@ -60,14 +60,14 @@ describe("refreshCandidateProfiles",()=>{
   const {db,writes}=makeDb(true,{history_complete:1,disqualified:0,disqualification_reasons:"[]"},0,1,false,false,false,false);
   const result=await refreshCandidateProfiles(db);
   expect(result.unscored).toBe(1);
-  const update=writes.find(w=>w.values.some(value=>value==="ingestion_history_incomplete_or_stale"));
+  const update=writes.find(w=>w.sql.includes("ingestion_history_incomplete_or_stale"));
   expect(update?.sql).toContain("status=CASE WHEN status='following' THEN 'candidate' ELSE status END");
  });
  it("does not qualify from a stale Helius ingestion checkpoint",async()=>{
   const {db,writes}=makeDb(true,{history_complete:1,disqualified:0,disqualification_reasons:"[]"},0,1,false,false,false,true,3600);
   const result=await refreshCandidateProfiles(db);
   expect(result.unscored).toBe(1);
-  expect(writes.some(w=>w.values.some(value=>value==="ingestion_history_incomplete_or_stale"))).toBe(true);
+  expect(writes.some(w=>w.sql.includes("ingestion_history_incomplete_or_stale"))).toBe(true);
  });
  it("does not qualify a trader when lifetime risk history is incomplete",async()=>{
   const {db,writes}=makeDb(true,{history_complete:0,disqualified:0,disqualification_reasons:"[]"});
