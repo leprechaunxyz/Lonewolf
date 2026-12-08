@@ -38,4 +38,11 @@ describe("PaperExecutor", () => {
     const paper = new PaperExecutor({ USDC: 100 });
     expect(() => paper.execute({ ...base, side: "sell" })).toThrow(/exceeds/);
   });
+
+  it("rejects a sell when simulated fees exceed gross proceeds",()=>{
+    const paper=new PaperExecutor({USDC:100});
+    paper.execute(base);
+    expect(()=>paper.execute({...base,idempotencyKey:"fee-heavy-sell",side:"sell",tokenQuantity:1,referencePriceQuote:0.01,simulatedSlippageBps:0,feeQuote:1,now:1200})).toThrow(/fees exceed gross proceeds/);
+    expect(paper.snapshot().positions[0]?.quantity).toBe(10);
+  });
 });
