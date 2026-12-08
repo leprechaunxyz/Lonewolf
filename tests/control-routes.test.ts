@@ -3,7 +3,7 @@ import worker from "../src/worker/index.js";
 
 function environment(options:{batchFails?:boolean}={}){
  const writes:string[]=[];
- const db={prepare:(sql:string)=>{
+ const db:any={prepare:(sql:string)=>{
   const statement:any={
    bind(){return statement;},
    async first(){return sql.includes("risk_configuration")?{value:"paper"}:null;},
