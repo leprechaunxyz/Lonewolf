@@ -14,7 +14,7 @@ function database(row:any,changes=1){
  }} as unknown as PortfolioSnapshotDatabase;
  return {db,statements};
 }
-const row={wallet_address:"wallet",quote_mint:"USDC",snapshot_at:1000,equity_quote:150,native_sol:1,holdings_json:JSON.stringify(snapshot.holdings),valuation_complete:1};
+const row={wallet_address:"wallet",quote_mint:"USDC",snapshot_at:1,equity_quote:150,native_sol:1,holdings_json:JSON.stringify(snapshot.holdings),valuation_complete:1};
 describe("D1 portfolio snapshot store",()=>{
  it("persists a complete snapshot immutably",async()=>{
   const {db,statements}=database(row);
