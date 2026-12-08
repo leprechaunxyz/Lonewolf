@@ -1,0 +1,47 @@
+import type {CopyPlan} from "../copy-trading/copy-planner.js";
+import {executePersistentPaperOrder,type PaperRuntime} from "./paper-runtime.js";
+import type {PaperFill} from "./paper-executor.js";
+import type {PaperMarketQuote,JupiterPaperQuoteProvider} from "./jupiter-quote-provider.js";
+export interface PaperCopyExecutionConfig {
+ maxQuoteAgeMs:number;
+ simulatedSlippageBps:number;
+ feeQuote:number;
+ maxPriceImpactFraction:number;
+}
+export interface PaperCopyExecutionInput {
+ traderAddress:string;
+ idempotencyKey:string;
+ tokenMint:string;
+ quoteMint:string;
+ plan:CopyPlan;
+}
+export type PaperCopyExecutionResult={status:"filled";fill:PaperFill;quote:PaperMarketQuote}|{status:"skipped";reason:string};
+
+/** Executes an already risk-approved copy plan in the persistent simulator only. */
+export async function executePaperCopyPlan(
+ runtime:PaperRuntime,provider:JupiterPaperQuoteProvider,input:PaperCopyExecutionInput,config:PaperCopyExecutionConfig
+):Promise<PaperCopyExecutionResult>{
+ if(input.plan.action==="skip")return {status:"skipped",reason:input.plan.reason};
+ if(!input.traderAddress.trim()||!input.idempotencyKey.trim()||!input.tokenMint.trim()||!input.quoteMint.trim())throw new Error("Paper copy execution identity fields are required");
+ if(!Number.isFinite(config.maxQuoteAgeMs)||config.maxQuoteAgeMs<=0||
+  !Number.isFinite(config.simulatedSlippageBps)||config.simulatedSlippageBps<0||config.simulatedSlippageBps>10_000||
+  !Number.isFinite(config.feeQuote)||config.feeQuote<0||
+  !Number.isFinite(config.maxPriceImpactFraction)||config.maxPriceImpactFraction<0){
+  throw new RangeError("Paper execution settings must be explicitly configured with valid non-negative values");
+ }
+ const side=input.plan.action;
+ const amount=side==="buy"?input.plan.allowedNotionalQuote:input.plan.tokenQuantity;
+ if(!Number.isFinite(amount)||amount<=0)throw new RangeError("Paper copy plan amount must be positive and finite");
+ const quote=await provider.getReferencePrice({side,tokenMint:input.tokenMint,quoteMint:input.quoteMint,amount});
+ if(quote.priceImpactFraction!==null&&quote.priceImpactFraction>config.maxPriceImpactFraction){
+  throw new Error("Jupiter quote price impact exceeds the configured paper limit");
+ }
+ const tokenQuantity=side==="buy"?amount/quote.referencePriceQuotePerToken:amount;
+ const fill=await executePersistentPaperOrder(runtime,input.traderAddress,{
+  idempotencyKey:input.idempotencyKey,side,tokenMint:input.tokenMint,quoteMint:input.quoteMint,
+  tokenQuantity,referencePriceQuote:quote.referencePriceQuotePerToken,
+  quoteTimestamp:quote.quoteTimestamp,now:quote.receivedAt,maxQuoteAgeMs:config.maxQuoteAgeMs,
+  simulatedSlippageBps:config.simulatedSlippageBps,feeQuote:config.feeQuote
+ });
+ return {status:"filled",fill,quote};
+}
