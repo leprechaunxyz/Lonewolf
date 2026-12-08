@@ -33,7 +33,7 @@ In Cloudflare Dashboard:
 Then open the Worker URL and sign in with that token. The dashboard stores it only in the current browser session.
 
 ## Remaining provider configuration
-Set `HELIUS_API_KEY` as a Worker secret only after you have a Helius account/API key. The adapter and conservative transaction normalizer are implemented, but end-to-end ingestion and parser reconciliation are not yet active. Do not add the Helius key to GitHub or chat.
+Set `HELIUS_API_KEY` as a Worker secret after creating a Helius account/API key. Optionally set `JUPITER_API_KEY` as a Worker secret for higher Jupiter Price API rate limits; keyless price access is only suitable for low-rate prototyping. The backfill uses Jupiter prices to convert SOL network fees into USDC/USDT quote assets when both prices are available. Do not add the Helius key to GitHub or chat.
 
 ## Security
 Keep the Worker protected by its operator token and preferably Cloudflare Access before sharing the URL. Do not enable live execution; no live signer or transaction submission exists.
