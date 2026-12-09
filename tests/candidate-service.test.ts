@@ -32,6 +32,7 @@ describe("refreshCandidateProfiles",()=>{
   expect(writes.some(w=>w.values.some(value=>value==="risk_configuration_incomplete"))).toBe(true);
   const update=writes.find(w=>w.values.some(value=>value==="risk_configuration_incomplete"));
   expect(update?.sql).toContain("status=CASE WHEN status='following' THEN 'candidate' ELSE status END");
+  expect(update?.sql).toContain("score=NULL,score_components_json=NULL");
  });
  it("demotes a previously followed wallet when scoring weights are invalid",async()=>{
   const {db,writes}=makeDb(true,{history_complete:1,disqualified:0,disqualification_reasons:"[]"},0,1,false,true);
@@ -54,8 +55,14 @@ describe("refreshCandidateProfiles",()=>{
   expect(result.scored).toBe(1);
   expect(result.qualified).toBe(1);
   const update=writes.find(w=>w.sql.includes("qualification_status=?"));
-  expect(update?.values[5]).toBe("qualified");
-  expect(update?.values[7]).toBe(quote);
+  expect(update?.values[6]).toBe("qualified");
+  const components=JSON.parse(String(update?.values[1]));
+  expect(components).toHaveProperty("return");
+  expect(components).toHaveProperty("winRate");
+  expect(components).toHaveProperty("profitFactor");
+  expect(components).toHaveProperty("drawdown");
+  expect(components).toHaveProperty("sampleReliability");
+  expect(update?.values[8]).toBe(quote);
  });
 
  it("demotes a previously followed wallet when its Helius ingestion checkpoint is incomplete",async()=>{
