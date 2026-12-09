@@ -190,6 +190,19 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(mocks.backfill).toHaveBeenCalledOnce();
   expect(values.get("lastError")).toBeUndefined();
  });
+ it("fails paper processing closed when automatic discovery fails",async()=>{
+  mocks.discovery.mockRejectedValue(new Error("Helius discovery unavailable"));
+  const {engine,values}=harness("paper");
+  await engine.alarm();
+  expect(values.get("lastDiscoveryError")).toContain("Helius discovery unavailable");
+  expect(values.get("lastDiscoveryErrorAt")).toBeTypeOf("number");
+  expect(values.get("lastPaperSignalError")).toContain("Core ingestion");
+  expect(mocks.backfill).toHaveBeenCalledOnce();
+  expect(mocks.candidates).toHaveBeenCalledOnce();
+  expect(mocks.following).toHaveBeenCalledOnce();
+  expect(mocks.createContext).not.toHaveBeenCalled();
+  expect(mocks.processSignals).not.toHaveBeenCalled();
+ });
  it("backs off discovery provider failures for one hour instead of retrying every engine cycle",async()=>{
   mocks.discovery.mockRejectedValue(new Error("Helius discovery unavailable"));
   const {engine,values}=harness("observe");
