@@ -79,3 +79,13 @@ Product requirements and approved decisions remain in the LONE WOLF Notion speci
 - The audit log still records the background ingestion start request, the earlier global-stop-cleared action, and the subsequent safety-pause reassertion. The global stop remains engaged.
 - Source inspection confirms discovery is a bounded, read-only Helius scan that persists evidence for manual review and does not auto-promote wallets. It runs on the first incomplete scan and then when a prior scan is incomplete or at least six hours have elapsed; the general observe engine cycle is scheduled every 15 minutes. The Durable Object's live discovery result/error fields have not yet been independently read back, so a successful discovery cycle is not claimed.
 - No provider API calls were made during this check; provider connectivity and actual discovery output remain unverified. No paper/live trading, signing, transaction submission, wallet funding, or withdrawals were enabled.
+
+
+## Observe engine status follow-up — 2026-12-09
+
+- Operator reports the dashboard's Operation Control section displays `RUNNING`. This is user-reported UI status, not an independently verified discovery result.
+- Read-only production D1 inspection reconfirmed `operating_mode=observe`, `trading_paused=1`, and `live_trading_enabled=0`.
+- Discovery and ingestion remain empty at this inspection: zero watchlist wallets, discovery evidence/state rows, trader profiles, ingestion events/checkpoints, and risk-configuration rows. No successful discovery cycle is claimed.
+- Cloudflare confirms the Worker has its `LoneWolfEngine` Durable Object namespace and one persisted object. Direct inspection of the Durable Object's internal SQLite metadata was denied by Cloudflare with `SQLITE_AUTH`; no state was changed.
+- No provider API calls were made, and no provider quota was intentionally consumed.
+- Continue observe-only operation. Keep the global stop engaged. Do not press Resume, enable paper/live mode, configure unapproved risk values, or fund a wallet.
