@@ -30,16 +30,16 @@ This is a dated implementation snapshot. It records source-level capabilities se
 - GitHub Actions deployment run [48245101568](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48245101568) completed successfully on `main`, commit `2efe08db2af8cab7d57493fbbe778b43ba10b605`. Audit, typecheck, deployment-script syntax, Worker build, all unit tests, and Worker upload passed.
 - Cloudflare confirms deployment version `4150a13a-2e9a-4fd3-8b9a-910c8cec2eaa` is active at 100% traffic.
 - The deployment preflight verified production observe mode, engaged global stop, disabled live trading, expected D1/DO bindings, required schema, observability, and all four Worker secret names/types. Secret values were not read.
-- The deployed Worker includes the mobile-friendly dashboard at `/`. Protected API routes use bearer-token authentication; source was reviewed, but runtime authentication has not yet been independently tested.
-- The account-level workers.dev subdomain is `leprechaunxyz`; the per-Worker route remains disabled (`enabled=false`, `previews_enabled=false`). No custom domain is attached. The dashboard is deployed but not publicly reachable.
-- Production remains `operating_mode=observe`, `trading_paused=1`, `live_trading_enabled=0`. Paper mode is not enabled and has not been validated end-to-end.
-- No watchlist wallets, trader profiles, risk configuration, paper orders/fills, or profit sweeps have been seeded.
+- The deployed Worker includes the mobile-friendly dashboard at `/`. The operator successfully logged in after rotating `ADMIN_TOKEN`, verifying the authenticated `/api/dashboard` request. A separate unauthenticated rejection check and full runtime health/provider checks remain outstanding.
+- The account-level workers.dev subdomain is `leprechaunxyz`; the per-Worker route is enabled (`enabled=true`, `previews_enabled=false`) following explicit operator approval. No custom domain is attached. The dashboard is reachable.
+- Production was rechecked as `operating_mode=observe`, `trading_paused=1`, `live_trading_enabled=0`. A dashboard control action had cleared `trading_paused`; the stop was immediately re-engaged, D1 read-back verified `1`, and `SAFETY_PAUSE_REASSERTED` was recorded in the audit log. The Durable Object background engine is active in observe mode only. Paper mode is not enabled or validated end-to-end.
+- Production D1 currently has zero watchlist wallets, trader profiles, discovery evidence, risk-configuration rows, paper orders, and paper fills. The required tables are present.
 
 
 ## Explicit blockers / unresolved work
 
-- Complete a controlled runtime check of the deployed dashboard and bearer-token authentication before enabling the per-Worker workers.dev route. Keep public routing disabled until that check passes and public access is explicitly approved.
-- Verify deployed `/api/health`, D1, Durable Object binding, provider connectivity, engine health, and paper readiness after controlled dashboard access is established.
+- Complete runtime checks of `/api/health`, unauthenticated protected-API rejection, authenticated API access beyond the successful dashboard login, Durable Object status, provider connectivity, and paper readiness. The route is enabled with preview routing disabled.
+- Verify deployed `/api/health`, D1, Durable Object runtime status, Helius/Jupiter/Birdeye provider connectivity, engine health, and paper readiness. The Worker secrets are present by name/type; live provider calls have not yet been confirmed.
 - Paper mode remains disabled. Before activation, configure a base quote, initial paper capital, quote/signal age limits, simulated slippage/fees, price-impact ceiling, source-equity freshness, portfolio limits, reserves, token-safety thresholds, scoring/qualification settings, and trader cap. No trader wallets are currently on the watchlist.
 - Reconcile the incrementally provisioned D1 migration baseline before adopting a formal migration-history workflow.
 - Complete source-wallet balance reconstruction beyond hourly inventory checkpoints and the available hourly-history window.
