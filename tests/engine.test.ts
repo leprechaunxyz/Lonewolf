@@ -188,6 +188,15 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(mocks.backfill).toHaveBeenCalledOnce();
   expect(values.get("lastError")).toBeUndefined();
  });
+ it("backs off discovery provider failures for one hour instead of retrying every engine cycle",async()=>{
+  mocks.discovery.mockRejectedValue(new Error("Helius discovery unavailable"));
+  const {engine,values}=harness("observe");
+  await engine.alarm();
+  await engine.alarm();
+  expect(mocks.discovery).toHaveBeenCalledOnce();
+  expect(values.get("lastDiscoveryErrorAt")).toBeTypeOf("number");
+  expect(values.get("lastDiscoveryError")).toContain("Helius discovery unavailable");
+ });
 
  it("does not initialize paper processing without the required Birdeye credential",async()=>{
   const {engine,values,alarms}=harness("paper",{birdeye:""});
