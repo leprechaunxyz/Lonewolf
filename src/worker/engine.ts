@@ -79,15 +79,20 @@ export class LoneWolfEngine {
       const nowSeconds=Math.floor(nowMs/1000);
       const lastDiscoveryAt=await this.state.storage.get<number>("lastDiscoveryAt")??0;
       const lastDiscoveryComplete=await this.state.storage.get<boolean>("lastDiscoveryComplete")??false;
-      if(!lastDiscoveryComplete||nowMs-lastDiscoveryAt>=6*60*60*1000){
+      const lastDiscoveryErrorAt=await this.state.storage.get<number>("lastDiscoveryErrorAt")??0;
+      const discoveryRetryAllowed=!lastDiscoveryErrorAt||nowMs-lastDiscoveryErrorAt>=60*60*1000;
+      if((!lastDiscoveryComplete||nowMs-lastDiscoveryAt>=6*60*60*1000)&&discoveryRetryAllowed){
+        await this.state.storage.put("lastDiscoveryAttemptAt",nowMs);
         try{
           const discovery=await runProgramWalletDiscovery(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,1,2_000);
           await this.state.storage.put("lastDiscoveryRun",discovery);
           await this.state.storage.put("lastDiscoveryAt",nowMs);
           await this.state.storage.put("lastDiscoveryComplete",discovery.complete);
           await this.state.storage.delete("lastDiscoveryError");
+          await this.state.storage.delete("lastDiscoveryErrorAt");
         }catch(error){
           await this.state.storage.put("lastDiscoveryError",error instanceof Error?error.message:"Wallet discovery failed");
+          await this.state.storage.put("lastDiscoveryErrorAt",nowMs);
         }
       }
       let corePipelineHealthy=true;
