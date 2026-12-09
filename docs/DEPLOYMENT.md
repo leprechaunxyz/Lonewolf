@@ -53,7 +53,7 @@ The workflow has a mandatory observe-only preflight: it refuses to upload unless
 ## Required deployment work
 
 1. Reconcile and document the incrementally provisioned D1 migration baseline before adopting Wrangler migration-history management. Do not run the complete migration directory against the existing database.
-2. Complete a controlled runtime check of the deployed dashboard and bearer-token authentication. The source serves the dashboard at `/`; all API routes except `/api/health` require the configured `ADMIN_TOKEN`. The route remains disabled while this check is pending.
+2. Complete runtime checks of `/api/health`, unauthenticated rejection for protected APIs, authenticated API access beyond the successful dashboard login, Durable Object status, provider connectivity, and paper readiness. All API routes except `/api/health` require the configured `ADMIN_TOKEN`.
 3. The operator explicitly approved enabling the per-Worker `workers.dev` route for controlled authentication testing. It is enabled with preview routing disabled; do not enable preview routing or attach another public domain without separate review. The account-level subdomain already exists; no new account subdomain is needed.
 4. Verify `/api/health`, D1, Durable Object binding, provider connectivity, engine health, and paper readiness. Starting the engine is a separate operational action and does not authorize paper trading.
 5. Add source wallets to the active watchlist, backfill history, rebuild positions/P&L, and confirm complete history and position integrity.
@@ -63,9 +63,9 @@ The workflow has a mandatory observe-only preflight: it refuses to upload unless
 
 ## Not production-ready
 
-The latest Worker source and dashboard are deployed, but the dashboard route remains disabled pending runtime authentication verification. Paper mode has not been activated or validated end-to-end. Live execution, signing, and automated profit transfers remain unavailable. Do not fund a trading wallet or enable live trading.
+The latest Worker source and dashboard are deployed and reachable through the enabled per-Worker workers.dev route. Dashboard login has been confirmed by the operator. Runtime health/provider verification and paper readiness remain incomplete. Paper mode has not been activated or validated end-to-end. Live execution, signing, and automated profit transfers remain unavailable. Do not fund a trading wallet or enable live trading.
 
 
 ## Not production-ready
 
-The latest Worker source and dashboard are deployed, but the per-Worker public route remains disabled pending runtime authentication verification. Paper mode has not been activated or validated end-to-end. Live execution, signing, and automated profit transfers remain unavailable. Do not fund a trading wallet or enable live trading.
+The latest Worker source and dashboard are deployed and reachable through the enabled per-Worker workers.dev route. Dashboard login has been confirmed by the operator. Runtime health/provider verification and paper readiness remain incomplete. Paper mode has not been activated or validated end-to-end. Live execution, signing, and automated profit transfers remain unavailable. Do not fund a trading wallet or enable live trading.
