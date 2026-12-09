@@ -46,6 +46,67 @@ export function extractSwapWalletEvidence(raw:unknown,program:SolanaSwapProgram)
   walletAddress:wallet,programId:program.id,signature,timestamp,tokenMints
  }));
 }
+/**
+ * Fallback parser for standard Solana JSON-RPC getTransaction(jsonParsed)
+ * responses. The transaction is already scoped to the swap program by
+ * getSignaturesForAddress(programId), so only signer-owned token balance
+ * changes are promoted as trader evidence.
+ */
+export function extractRpcSwapWalletEvidence(
+ raw:unknown,
+ program:SolanaSwapProgram
+):DiscoveredWalletEvidence[]{
+ if(!isRecord(raw)||!isRecord(raw.transaction))return [];
+ const transaction=raw.transaction;
+ const meta=isRecord(transaction.meta)?transaction.meta:{};
+ if(meta.err!==null)return [];
+ const tx=isRecord(transaction.transaction)?transaction.transaction:{};
+ const message=isRecord(tx.message)?tx.message:{};
+ const accountKeys=Array.isArray(message.accountKeys)?message.accountKeys:[];
+ const signers=new Set<string>();
+ for(const key of accountKeys){
+  if(isRecord(key)&&key.signer===true&&typeof key.pubkey==="string"&&isAddress(key.pubkey))signers.add(key.pubkey);
+ }
+ if(signers.size===0)return [];
+ const balances=new Map<string,bigint>();
+ const mintsByOwner=new Map<string,Set<string>>();
+ const apply=(entries:unknown,sign:number)=>{
+  if(!Array.isArray(entries))return;
+  for(const entry of entries){
+   if(!isRecord(entry)||typeof entry.owner!=="string"||!isAddress(entry.owner)||typeof entry.mint!=="string"||!isAddress(entry.mint))continue;
+   const amount=isRecord(entry.uiTokenAmount)?entry.uiTokenAmount.amount:undefined;
+   if(typeof amount!=="string"||!/^\\d+$/.test(amount))continue;
+   const key=entry.owner+"|"+entry.mint;
+   balances.set(key,(balances.get(key)??0n)+BigInt(amount)*BigInt(sign));
+   const ownerMints=mintsByOwner.get(entry.owner)??new Set<string>();
+   ownerMints.add(entry.mint);
+   mintsByOwner.set(entry.owner,ownerMints);
+  }
+ };
+ apply(meta.preTokenBalances,-1);
+ apply(meta.postTokenBalances,1);
+ const signature=typeof raw.signature==="string"?raw.signature:
+  Array.isArray(tx.signatures)&&typeof tx.signatures[0]==="string"?tx.signatures[0]:"";
+ const timestamp=numberValue(transaction.blockTime)??numberValue(raw.blockTime);
+ if(!signature||timestamp===undefined||!Number.isSafeInteger(timestamp)||timestamp<=0)return [];
+ const changedByOwner=new Map<string,Set<string>>();
+ for(const [key,delta] of balances){
+  if(delta===0n)continue;
+  const separator=key.indexOf("|");
+  const owner=key.slice(0,separator);
+  const mint=key.slice(separator+1);
+  const changed=changedByOwner.get(owner)??new Set<string>();
+  changed.add(mint);
+  changedByOwner.set(owner,changed);
+ }
+ const evidence:DiscoveredWalletEvidence[]=[];
+ for(const [owner,mints] of changedByOwner){
+  if(!signers.has(owner)||owner===program.id)continue;
+  evidence.push({walletAddress:owner,programId:program.id,signature,timestamp,tokenMints:[...mints].sort()});
+ }
+ return evidence;
+}
+
 function numberValue(value:unknown):number|undefined{
  if(typeof value==="number"&&Number.isFinite(value))return value;
  if(typeof value==="string"&&value.trim()!==""){const parsed=Number(value);if(Number.isFinite(parsed))return parsed;}
