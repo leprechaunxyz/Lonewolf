@@ -47,3 +47,10 @@ Observe-only remains the deployed behavior. Paper mode is not enabled. Live sign
 ## Source of truth
 
 Product requirements and approved decisions remain in the [LONE WOLF Notion specification](https://app.notion.com/p/4300395a75c681aeb664d434f0b347c9). GitHub remains the technical record for implementation, tests, and engineering history.\n\n## Engineering progress — 2026-12-09 (disqualification exits)\n\n- Implemented a paper-only disqualification exit processor that closes all remaining trader-attributed positions for risk-state-disqualified traders in the configured base quote.\n- Added durable per-position exit state and migration `0021_paper_disqualification_exits.sql`; exits use deterministic idempotency keys and quote-only Jupiter pricing.\n- Failed, stale, or unacceptable quotes remain unfilled and retry with capped exponential backoff (30 seconds to one hour). Already-closed positions are reconciled without creating another order.\n- Integrated the processor into the Durable Object paper cycle and included unresolved exit failures in paper readiness health.\n- Updated deployment preflight to require the new table. Migration 0021 is not yet applied to production, so source deployment remains blocked until the additive schema change is safely applied and verified.\n- Live execution remains unavailable; no production deployment, paper-mode activation, live transaction signing, or transfer execution was performed.\n
+
+## Engineering progress — 2026-12-09 (operator visibility)
+
+- Added an authenticated read-only API endpoint for durable disqualification exit history.
+- Added a dashboard table showing each disqualified trader/token exit, completion or retry status, attempt count, next retry time, and last reason.
+- The engine's disqualification-exit errors are included in the operator engine health summary.
+- CI passed on commit `99959fa618d480599e4fc14a940ebe52cbdd3084` (dependency audit, typecheck, Worker build, and all tests).
