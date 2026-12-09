@@ -52,6 +52,21 @@ describe("Helius program wallet discovery",()=>{
   expect(scanAddress.mock.calls[0]![0]).toMatchObject({address:SOLANA_SWAP_PROGRAMS[0]!.id,returnShape:"transactions",status:"succeeded",budget:{maxScannedTransactions:10000}});
   expect(scanAddress.mock.calls[1]![0]).toMatchObject({paginationToken:"next"});
  });
+ it("falls back to standard RPC when the paid Parsed Events Scan endpoint fails",async()=>{
+  const program=SOLANA_SWAP_PROGRAMS[0]!;
+  const rpcTransaction={signature:"rpc-sig",blockTime:1796750000,transaction:{
+   transaction:{signatures:["rpc-sig"],message:{accountKeys:[{pubkey:wallet,signer:true},{pubkey:program.id,signer:false}]}},
+   meta:{err:null,preTokenBalances:[],postTokenBalances:[{owner:wallet,mint,uiTokenAmount:{amount:"250"}}]}
+  }};
+  const client={
+   scanAddress:vi.fn().mockRejectedValue(new Error("HTTP 500")),
+   scanProgramTransactions:vi.fn().mockResolvedValue({transactions:[rpcTransaction],scannedTransactions:1,complete:true})
+  } as unknown as HeliusParsedEventsClient;
+  const result=await scanSolanaSwapPrograms(client,{startTime:1796740000,endTime:1796760000,maxPagesPerProgram:1,programs:[program]});
+  expect(result).toMatchObject({programsScanned:1,pagesScanned:1,scannedTransactions:1,complete:true});
+  expect(result.evidence).toEqual([{walletAddress:wallet,programId:program.id,signature:"rpc-sig",timestamp:1796750000,tokenMints:[mint]}]);
+  expect(client.scanProgramTransactions).toHaveBeenCalledWith({programId:program.id,startTime:1796740000,endTime:1796760000,limit:50});
+ });
  it("reports pending programs when the page budget is exhausted",async()=>{
   const client={scanAddress:vi.fn().mockResolvedValue({data:[],paginationToken:"next"})} as unknown as HeliusParsedEventsClient;
   const result=await scanSolanaSwapPrograms(client,{startTime:100,endTime:200,maxPagesPerProgram:1,programs:[SOLANA_SWAP_PROGRAMS[0]!]});
