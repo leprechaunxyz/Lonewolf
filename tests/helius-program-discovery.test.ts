@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from "vitest";
-import {extractSwapWalletEvidence} from "../src/discovery/wallet-extractor.js";
+import {extractRpcSwapWalletEvidence,extractSwapWalletEvidence} from "../src/discovery/wallet-extractor.js";
 import {SOLANA_SWAP_PROGRAMS} from "../src/discovery/program-registry.js";
 import {scanSolanaSwapPrograms} from "../src/discovery/helius-program-discovery.js";
 import type {HeliusParsedEventsClient} from "../src/providers/helius/parsed-events-client.js";
@@ -18,6 +18,26 @@ describe("Helius program wallet discovery",()=>{
  it("ignores non-swap and malformed transactions",()=>{
   expect(extractSwapWalletEvidence({signature:"s",parsed:{feePayer:wallet,timestamp:10,summary:{type:"transfer"}}},SOLANA_SWAP_PROGRAMS[0]!)).toEqual([]);
   expect(extractSwapWalletEvidence(null,SOLANA_SWAP_PROGRAMS[0]!)).toEqual([]);
+ });
+ it("extracts signer-owned token balance changes from standard Solana RPC transactions",()=>{
+  const program=SOLANA_SWAP_PROGRAMS[0]!;
+  const result=extractRpcSwapWalletEvidence({
+   signature:"rpc-sig",blockTime:1796750000,
+   transaction:{
+    transaction:{signatures:["rpc-sig"],message:{accountKeys:[
+     {pubkey:wallet,signer:true},{pubkey:program.id,signer:false}
+    ]}},
+    meta:{err:null,preTokenBalances:[],postTokenBalances:[
+     {owner:wallet,mint,uiTokenAmount:{amount:"250"}},
+     {owner:other,mint,uiTokenAmount:{amount:"500"}}
+    ]}
+   }
+  },program);
+  expect(result).toEqual([{walletAddress:wallet,programId:program.id,signature:"rpc-sig",timestamp:1796750000,tokenMints:[mint]}]);
+  expect(extractRpcSwapWalletEvidence({
+   signature:"failed",blockTime:1796750000,
+   transaction:{transaction:{message:{accountKeys:[{pubkey:wallet,signer:true}]}},meta:{err:{InstructionError:[0,"failed"]},preTokenBalances:[],postTokenBalances:[]}}
+  },program)).toEqual([]);
  });
  it("paginates bounded scans, deduplicates evidence, and reports incomplete programs",async()=>{
   const scanAddress=vi.fn()
