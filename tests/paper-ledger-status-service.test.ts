@@ -48,6 +48,6 @@ describe("paper ledger status",()=>{
 
  it("reports the most recent liquidation mark and daily net PnL",async()=>{
   const status=await getPaperLedgerStatus(database({state:{daily_date:"2026-12-08",daily_start_equity_quote:100,peak_equity_quote:115,last_equity_quote:112,updated_at:"2026-12-08 12:00:00"}}));
-  expect(status).toMatchObject({lastEquityQuote:112,dailyNetPnlQuote:12,peakEquityQuote:115,dailyDate:"2026-12-08",riskMarkUpdatedAt:"2026-12-08 12:00:00"});
+  expect(status).toMatchObject({lastEquityQuote:112,dailyNetPnlQuote:12,netPnlQuote:12,unrealizedPnlQuote:12,peakEquityQuote:115,dailyDate:"2026-12-08",riskMarkUpdatedAt:"2026-12-08 12:00:00"});
  });
 });
