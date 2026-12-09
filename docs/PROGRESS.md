@@ -8,7 +8,7 @@ This is a dated implementation snapshot. It records source-level capabilities se
 - Proportional entry sizing and proportional partial/full exit planning.
 - Current wallet equity valuation using paginated Helius DAS inventory and Jupiter spot prices, with fail-closed behavior for unsupported assets, missing prices, and incomplete pagination.
 - Event-time source-equity approximation using Birdeye hourly wallet inventory and historical USD token prices at source-swap timestamps. This remains an hourly-balance approximation, not exact intra-hour reconstruction.
-- Bounded, resumable wallet discovery across Jupiter, DFlow, and Pump.fun, with idempotent evidence storage and manual operator review before watchlist promotion.
+- Bounded, resumable wallet discovery across Jupiter, DFlow, and Pump.fun, with idempotent evidence storage and automatic promotion of discovered signers into the monitored candidate pool; following remains gated by five-day qualification.
 - Helius historical ingestion/backfill, normalized wallet events, average-cost position reconstruction, quote-specific performance, and incomplete-history flags.
 - Trader disqualification rules: three consecutive losing trades or 50% giveback from the accumulated-profit high-water mark. New buys are blocked on disqualification; paper forced liquidation of remaining inventory is implemented with durable idempotency, quote-only pricing, retry/backoff, and operator visibility. Live liquidation remains unavailable.
 - Portfolio risk evaluation, exposure caps, daily loss/drawdown checks, and global-stop logic.
@@ -115,3 +115,14 @@ Product requirements and approved decisions remain in the LONE WOLF Notion speci
 - Follow-up hardening: the dashboard's engine-error summary now includes the background discovery error, and the paper-readiness API now treats a persisted discovery error as an unhealthy pipeline blocker. This prevents a green/ready presentation from overlooking a failed discovery stage.
 
 - Provider-quota protection: background discovery now records failed-attempt timestamps and enforces a one-hour cooldown after a provider failure. Successful but incomplete paginated scans continue resuming on the normal engine cycle; completed scans remain throttled to six hours. Added a regression test proving a failed discovery request is not retried on the next 15-minute engine cycle.
+
+
+## Real-data paper-trading direction — 2026-12-09
+
+- Operator confirmed the target: real Solana trader discovery and source activity, real market quotes, virtual capital only; no synthetic trades or hand-picked demo trader list.
+- Implemented automatic candidate monitoring: newly discovered signers are promoted into the active monitored watchlist in bounded batches of 100. Existing paused/rejected/operator watchlist entries are not overwritten. This does not bypass qualification or auto-follow an unqualified wallet.
+- Integrated candidate promotion into every Durable Object engine cycle, independently of the slower discovery scan cadence. The ingestion queue now prioritizes wallets with no Helius history or incomplete history ahead of already-current wallets, preventing older monitored wallets from starving newly discovered candidates.
+- Dashboard paper account equity now reads the latest durable portfolio mark; total net PnL, realized PnL, unrealized PnL, daily PnL, cash, fees, and mark timestamp are exposed through the dashboard API/ledger view. A missing/stale mark is not represented as a live value.
+- Added regression coverage for automatic candidate promotion, idempotency, preserving rejected entries, fair ingestion prioritization, and paper unrealized/net PnL.
+- Notion product specification and GitHub decisions log now record the operator-confirmed autonomous real-data/virtual-capital direction. Numeric paper capital, base quote, scoring thresholds, risk limits, and execution simulation assumptions remain unresolved and must not be fabricated.
+- These source changes are not yet deployed. Production remains observe-only, global stop engaged, and live trading disabled. No provider retry was made as part of this code work.
