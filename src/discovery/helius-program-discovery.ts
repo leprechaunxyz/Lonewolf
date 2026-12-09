@@ -29,25 +29,69 @@ export async function scanSolanaSwapPrograms(
  if(!Number.isInteger(maxScannedTransactions)||maxScannedTransactions<1||maxScannedTransactions>10_000)throw new RangeError("maxScannedTransactions must be between 1 and 10000");
  const programs=options.programs??SOLANA_SWAP_PROGRAMS;
  const result:ProgramDiscoveryScanResult={programsScanned:0,pagesScanned:0,scannedTransactions:0,matchedTransactions:0,creditsCharged:0,complete:true,pendingPrograms:[],paginationTokens:{},evidence:[]};
+
  for(const program of programs){
-  let paginationToken:string|undefined=options.paginationTokens?.[program.id],programComplete=false;
+  const storedCursor=options.paginationTokens?.[program.id];
+  let paginationToken=storedCursor?.startsWith("rpc:")?storedCursor.slice(4):undefined;
+  let programComplete=false;
+  let useRpcFallback=Boolean(storedCursor?.startsWith("rpc:"));
   for(let pageNumber=0;pageNumber<options.maxPagesPerProgram;pageNumber++){
-   const matchProgram:Record<string,unknown>={programId:program.id,...(program.instructions?{instructions:program.instructions}:{})};
-   const page:HeliusScanPage=await client.scanAddress({
-    address:program.id,time:{gte:options.startTime,lt:options.endTime},match:{programs:[matchProgram]},
-    limit:100,status:"succeeded",returnShape:"transactions",budget:{maxScannedTransactions},
-    ...(paginationToken?{paginationToken}:{})
-   });
-   result.pagesScanned++;
-   result.scannedTransactions+=readMetric(page.scan?.scannedTransactions);
-   result.matchedTransactions+=readMetric(page.scan?.matchedTransactions);
-   result.creditsCharged+=readMetric(page.scan?.creditsCharged);
-   for(const transaction of page.data)result.evidence.push(...extractSwapWalletEvidence(transaction,program));
-   paginationToken=page.paginationToken??undefined;
-   if(!paginationToken){programComplete=true;break;}
+   if(useRpcFallback){
+    const rpcPage=await client.scanProgramTransactions({
+     programId:program.id,startTime:options.startTime,endTime:options.endTime,
+     ...(paginationToken?{before:paginationToken}:{}),limit:50
+    });
+    result.pagesScanned++;
+    result.scannedTransactions+=rpcPage.scannedTransactions;
+    const rpcEvidence=rpcPage.transactions.flatMap(transaction=>extractRpcSwapWalletEvidence(transaction,program));
+    result.matchedTransactions+=new Set(rpcEvidence.map(item=>item.signature)).size;
+    result.evidence.push(...rpcEvidence);
+    paginationToken=rpcPage.paginationToken??undefined;
+    if(rpcPage.complete||!paginationToken){programComplete=true;break;}
+    continue;
+   }
+   try{
+    const matchProgram:Record<string,unknown>={programId:program.id,...(program.instructions?{instructions:program.instructions}:{})};
+    const page:HeliusScanPage=await client.scanAddress({
+     address:program.id,time:{gte:options.startTime,lt:options.endTime},match:{programs:[matchProgram]},
+     limit:100,status:"succeeded",returnShape:"transactions",budget:{maxScannedTransactions},
+     ...(storedCursor?{paginationToken:storedCursor}:{})
+    });
+    result.pagesScanned++;
+    result.scannedTransactions+=readMetric(page.scan?.scannedTransactions);
+    result.matchedTransactions+=readMetric(page.scan?.matchedTransactions);
+    result.creditsCharged+=readMetric(page.scan?.creditsCharged);
+    for(const transaction of page.data)result.evidence.push(...extractSwapWalletEvidence(transaction,program));
+    paginationToken=page.paginationToken??undefined;
+    if(!paginationToken){programComplete=true;break;}
+   }catch(parsedEventsError){
+    // Parsed Events Scan is paid-plan-only. Fall back to standard read-only RPC
+    // so discovery still works with a basic Helius RPC key.
+    try{
+     useRpcFallback=true;
+     const rpcPage=await client.scanProgramTransactions({
+      programId:program.id,startTime:options.startTime,endTime:options.endTime,limit:50
+     });
+     result.pagesScanned++;
+     result.scannedTransactions+=rpcPage.scannedTransactions;
+     const rpcEvidence=rpcPage.transactions.flatMap(transaction=>extractRpcSwapWalletEvidence(transaction,program));
+     result.matchedTransactions+=new Set(rpcEvidence.map(item=>item.signature)).size;
+     result.evidence.push(...rpcEvidence);
+     paginationToken=rpcPage.paginationToken??undefined;
+     if(rpcPage.complete||!paginationToken){programComplete=true;break;}
+    }catch(rpcError){
+     const parsedMessage=parsedEventsError instanceof Error?parsedEventsError.message:"Parsed Events Scan failed";
+     const rpcMessage=rpcError instanceof Error?rpcError.message:"Standard RPC fallback failed";
+     throw new Error("Parsed Events Scan failed ("+parsedMessage.slice(0,240)+"); standard RPC fallback failed ("+rpcMessage.slice(0,240)+")");
+    }
+   }
   }
   result.programsScanned++;
-  if(!programComplete){result.complete=false;result.pendingPrograms.push(program.id);if(paginationToken)result.paginationTokens[program.id]=paginationToken;}
+  if(!programComplete){
+   result.complete=false;
+   result.pendingPrograms.push(program.id);
+   if(paginationToken)result.paginationTokens[program.id]=useRpcFallback?"rpc:"+paginationToken:paginationToken;
+  }
  }
  const unique=new Map<string,DiscoveredWalletEvidence>();
  for(const evidence of result.evidence){
