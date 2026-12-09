@@ -259,9 +259,9 @@ export default {
         try{
           const id=env.ENGINE.idFromName("primary");
           const response=await env.ENGINE.get(id).fetch(new Request("https://engine/status"));
-          const status=await response.json() as {active?:boolean;lastBackfillError?:string|null;lastRebuildError?:string|null;lastCandidateRefreshError?:string|null;lastFollowingRebalanceError?:string|null;lastScheduleError?:string|null;lastAlarmError?:string|null;lastError?:string|null;lastPaperSignalError?:string|null;lastPaperRiskMarkError?:string|null};
+          const status=await response.json() as {active?:boolean;lastBackfillError?:string|null;lastRebuildError?:string|null;lastCandidateRefreshError?:string|null;lastFollowingRebalanceError?:string|null;lastScheduleError?:string|null;lastAlarmError?:string|null;lastError?:string|null;lastPaperSignalError?:string|null;lastPaperRiskMarkError?:string|null;lastPaperDisqualificationExitError?:string|null};
           engineActive=response.ok&&status.active===true;
-          const enginePipelineHealthy=[status.lastError,status.lastBackfillError,status.lastRebuildError,status.lastCandidateRefreshError,status.lastFollowingRebalanceError,status.lastScheduleError,status.lastAlarmError,status.lastPaperSignalError,status.lastPaperRiskMarkError].every(error=>!error);
+          const enginePipelineHealthy=[status.lastError,status.lastBackfillError,status.lastRebuildError,status.lastCandidateRefreshError,status.lastFollowingRebalanceError,status.lastScheduleError,status.lastAlarmError,status.lastPaperSignalError,status.lastPaperRiskMarkError,status.lastPaperDisqualificationExitError].every(error=>!error);
           const report=await evaluatePaperReadiness(env.DB,{heliusApiKeyConfigured:!!env.HELIUS_API_KEY,jupiterApiKeyConfigured:!!env.JUPITER_API_KEY,birdeyeApiKeyConfigured:!!env.BIRDEYE_API_KEY,engineActive,enginePipelineHealthy});
           return json(report);
         }catch{
