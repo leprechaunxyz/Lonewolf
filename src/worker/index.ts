@@ -287,9 +287,16 @@ export default {
         const body = await request.json().catch(() => ({})) as {maxPagesPerProgram?:number;maxScannedTransactions?:number};
         const maxPagesPerProgram = body.maxPagesPerProgram ?? 1;
         const maxScannedTransactions = body.maxScannedTransactions ?? 2000;
-        const result = await runProgramWalletDiscovery(env.DB,env.HELIUS_API_KEY,Math.floor(Date.now()/1000),maxPagesPerProgram,maxScannedTransactions);
-        await audit(env.DB,"operator","HELIUS_PROGRAM_WALLET_DISCOVERY",result);
-        return json({ok:true,result});
+        try {
+          const result = await runProgramWalletDiscovery(env.DB,env.HELIUS_API_KEY,Math.floor(Date.now()/1000),maxPagesPerProgram,maxScannedTransactions);
+          await audit(env.DB,"operator","HELIUS_PROGRAM_WALLET_DISCOVERY",result);
+          return json({ok:true,result});
+        } catch (error) {
+          const raw = error instanceof Error ? error.message : "Helius discovery request failed";
+          const safe = raw.replace(/api-key=[^& ]+/gi,"api-key=[redacted]").replace(/Bearer +[^ ]+/gi,"Bearer [redacted]").slice(0,240);
+          console.error("LONE_WOLF_DISCOVERY_SCAN_FAILED", { name:error instanceof Error ? error.name : "Error", message:safe, at:new Date().toISOString() });
+          return json({error:safe,code:"helius_discovery_failed"},502);
+        }
       }
       if (request.method === "POST" && url.pathname === "/api/ingestion/backfill") {
         if (!env.HELIUS_API_KEY) return json({ error: "HELIUS_API_KEY is not configured" }, 503);
