@@ -3,7 +3,7 @@ import { rebuildWalletPositions } from "./rebuild-service.js";
 import { BirdeyeHistoricalPriceClient } from "../providers/birdeye/historical-price-client.js";
 import { refreshCandidateProfiles } from "./candidate-service.js";
 import { rebalanceFollowingTraders } from "./following-service.js";
-import { runProgramWalletDiscovery } from "./discovery-service.js";
+import { promoteDiscoveredWalletCandidates, runProgramWalletDiscovery } from "./discovery-service.js";
 import type { D1QueryBinding, WatchlistBackfillResult } from "./helius-service.js";
 import { createPaperRuntimeContext } from "../paper/runtime-factory.js";
 import { BirdeyeEventTimeSourceEquityService } from "../paper/event-time-source-equity-service.js";
@@ -96,6 +96,14 @@ export class LoneWolfEngine {
         }
       }
       let corePipelineHealthy=true;
+      try{
+        const monitoring=await promoteDiscoveredWalletCandidates(this.env.DB,100);
+        await this.state.storage.put("lastAutoMonitoring",monitoring);
+        await this.state.storage.delete("lastAutoMonitoringError");
+      }catch(error){
+        corePipelineHealthy=false;
+        await this.state.storage.put("lastAutoMonitoringError",error instanceof Error?error.message:"Automatic candidate monitoring failed");
+      }
       let backfillResult:WatchlistBackfillResult={walletsScanned:0,pagesScanned:0,transactionsSeen:0,normalizedEvents:0,acceptedTrades:0,completeWallets:0,completedWallets:[],errors:[]};
       try{
         const result=await runWatchlistBackfill(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,2);
@@ -235,6 +243,8 @@ export class LoneWolfEngine {
       lastFollowingRebalanceError: await this.state.storage.get<string>("lastFollowingRebalanceError") ?? null,
       lastDiscoveryRun: await this.state.storage.get("lastDiscoveryRun") ?? null,
       lastDiscoveryError: await this.state.storage.get<string>("lastDiscoveryError") ?? null,
+      lastAutoMonitoring: await this.state.storage.get("lastAutoMonitoring") ?? null,
+      lastAutoMonitoringError: await this.state.storage.get<string>("lastAutoMonitoringError") ?? null,
       lastRebuild: await this.state.storage.get("lastRebuild") ?? null,
       lastCandidateRefresh: await this.state.storage.get("lastCandidateRefresh") ?? null,
       lastFollowingRebalance: await this.state.storage.get("lastFollowingRebalance") ?? null,
