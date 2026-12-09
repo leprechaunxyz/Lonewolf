@@ -113,3 +113,5 @@ Product requirements and approved decisions remain in the LONE WOLF Notion speci
 
 
 - Follow-up hardening: the dashboard's engine-error summary now includes the background discovery error, and the paper-readiness API now treats a persisted discovery error as an unhealthy pipeline blocker. This prevents a green/ready presentation from overlooking a failed discovery stage.
+
+- Provider-quota protection: background discovery now records failed-attempt timestamps and enforces a one-hour cooldown after a provider failure. Successful but incomplete paginated scans continue resuming on the normal engine cycle; completed scans remain throttled to six hours. Added a regression test proving a failed discovery request is not retried on the next 15-minute engine cycle.
