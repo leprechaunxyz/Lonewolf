@@ -70,3 +70,12 @@ Product requirements and approved decisions remain in the LONE WOLF Notion speci
 - Full GitHub Actions CI passed on commit 959861de586ab6736a0d372df965a0af45db329b: dependency audit, TypeScript typecheck, Worker compilation, and all unit tests.
 - Verified Worker artifact 16251171574, SHA-256 4fb12039de439f1c576bbac028345a370c675d2c5096239ad680060be7e739. Build artifact only; not deployed.
 - The later documentation-only commit 6c28d6812e10ca726a54d2437d290120703d38df did not run CI.
+
+## Dashboard load confirmation — 2026-12-09
+
+- The operator confirmed the dashboard connection indicator reads `CONNECTED`. The dashboard sets this state only after all 15 API requests in its main data load resolve successfully, confirming the full dashboard API bundle loaded.
+- A fresh read-only production D1 check reconfirmed `operating_mode=observe`, `trading_paused=1`, and `live_trading_enabled=0`.
+- The same check found zero rows in the wallet watchlist, trader profiles, discovery evidence/state, ingestion events/checkpoints, positions, paper orders/fills, trader portfolio snapshots, and risk configuration. The dashboard's empty state is therefore consistent with an empty operational database, not a failed dashboard data load.
+- The audit log still records the background ingestion start request, the earlier global-stop-cleared action, and the subsequent safety-pause reassertion. The global stop remains engaged.
+- Source inspection confirms discovery is a bounded, read-only Helius scan that persists evidence for manual review and does not auto-promote wallets. It runs on the first incomplete scan and then when a prior scan is incomplete or at least six hours have elapsed; the general observe engine cycle is scheduled every 15 minutes. The Durable Object's live discovery result/error fields have not yet been independently read back, so a successful discovery cycle is not claimed.
+- No provider API calls were made during this check; provider connectivity and actual discovery output remain unverified. No paper/live trading, signing, transaction submission, wallet funding, or withdrawals were enabled.
