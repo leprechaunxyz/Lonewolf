@@ -170,9 +170,11 @@ export class LoneWolfEngine {
             try{
               const exits=await processDisqualificationExits({db:this.env.DB,context,nowMs,maxPositions:20});
               await this.state.storage.put("lastPaperDisqualificationExitRun",exits);
-              if(exits.retried>0){
+              const pendingExits=await this.env.DB.prepare("SELECT COUNT(*) AS count FROM paper_disqualification_exits WHERE status='retry'").first<{count:number}>();
+              const pendingExitCount=pendingExits?.count??0;
+              if(pendingExitCount>0){
                 const detail=exits.errors.slice(0,2).map(item=>item.traderAddress+"/"+item.tokenMint+": "+item.error).join(" | ");
-                await this.state.storage.put("lastPaperDisqualificationExitError",exits.retried+" disqualification exit(s) remain pending"+(detail?": "+detail:""));
+                await this.state.storage.put("lastPaperDisqualificationExitError",pendingExitCount+" disqualification exit(s) remain pending"+(detail?": "+detail:""));
               }else{
                 await this.state.storage.delete("lastPaperDisqualificationExitError");
               }
