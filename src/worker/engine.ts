@@ -80,6 +80,8 @@ export class LoneWolfEngine {
       const lastDiscoveryAt=await this.state.storage.get<number>("lastDiscoveryAt")??0;
       const lastDiscoveryComplete=await this.state.storage.get<boolean>("lastDiscoveryComplete")??false;
       const lastDiscoveryErrorAt=await this.state.storage.get<number>("lastDiscoveryErrorAt")??0;
+      const priorDiscoveryError=await this.state.storage.get<string>("lastDiscoveryError");
+      let discoveryHealthy=!priorDiscoveryError;
       const discoveryRetryAllowed=!lastDiscoveryErrorAt||nowMs-lastDiscoveryErrorAt>=60*60*1000;
       if((!lastDiscoveryComplete||nowMs-lastDiscoveryAt>=6*60*60*1000)&&discoveryRetryAllowed){
         await this.state.storage.put("lastDiscoveryAttemptAt",nowMs);
@@ -90,12 +92,34 @@ export class LoneWolfEngine {
           await this.state.storage.put("lastDiscoveryComplete",discovery.complete);
           await this.state.storage.delete("lastDiscoveryError");
           await this.state.storage.delete("lastDiscoveryErrorAt");
+          discoveryHealthy=true;
+          try{
+            await this.env.DB.prepare("DELETE FROM app_settings WHERE key='discovery_last_error'").run();
+            await this.env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('discovery_last_success_at',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
+              .bind(new Date(nowMs).toISOString()).run();
+          }catch(diagnosticError){
+            console.error("LONE_WOLF_DISCOVERY_DIAGNOSTIC_WRITE_FAILED",{
+              message:diagnosticError instanceof Error?diagnosticError.message:"Discovery diagnostic persistence failed"
+            });
+          }
         }catch(error){
-          await this.state.storage.put("lastDiscoveryError",error instanceof Error?error.message:"Wallet discovery failed");
+          discoveryHealthy=false;
+          const raw=error instanceof Error?error.message:"Wallet discovery failed";
+          const message=raw.replace(/api-key=[^&\\s]+/gi,"api-key=[redacted]").replace(/Bearer +[^ ]+/gi,"Bearer [redacted]").slice(0,500);
+          await this.state.storage.put("lastDiscoveryError",message);
           await this.state.storage.put("lastDiscoveryErrorAt",nowMs);
+          console.error("LONE_WOLF_BACKGROUND_DISCOVERY_FAILED",{message,at:new Date(nowMs).toISOString()});
+          try{
+            await this.env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('discovery_last_error',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
+              .bind(message).run();
+          }catch(diagnosticError){
+            console.error("LONE_WOLF_DISCOVERY_DIAGNOSTIC_WRITE_FAILED",{
+              message:diagnosticError instanceof Error?diagnosticError.message:"Discovery diagnostic persistence failed"
+            });
+          }
         }
       }
-      let corePipelineHealthy=true;
+      let corePipelineHealthy=discoveryHealthy;
       try{
         const monitoring=await promoteDiscoveredWalletCandidates(this.env.DB,100);
         await this.state.storage.put("lastAutoMonitoring",monitoring);
@@ -242,6 +266,10 @@ export class LoneWolfEngine {
       lastCandidateRefreshError: await this.state.storage.get<string>("lastCandidateRefreshError") ?? null,
       lastFollowingRebalanceError: await this.state.storage.get<string>("lastFollowingRebalanceError") ?? null,
       lastDiscoveryRun: await this.state.storage.get("lastDiscoveryRun") ?? null,
+      lastDiscoveryAttemptAt: await this.state.storage.get<number>("lastDiscoveryAttemptAt") ?? null,
+      lastDiscoveryAt: await this.state.storage.get<number>("lastDiscoveryAt") ?? null,
+      lastDiscoveryComplete: await this.state.storage.get<boolean>("lastDiscoveryComplete") ?? false,
+      lastDiscoveryErrorAt: await this.state.storage.get<number>("lastDiscoveryErrorAt") ?? null,
       lastDiscoveryError: await this.state.storage.get<string>("lastDiscoveryError") ?? null,
       lastAutoMonitoring: await this.state.storage.get("lastAutoMonitoring") ?? null,
       lastAutoMonitoringError: await this.state.storage.get<string>("lastAutoMonitoringError") ?? null,
