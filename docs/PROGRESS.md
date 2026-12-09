@@ -89,3 +89,14 @@ Product requirements and approved decisions remain in the LONE WOLF Notion speci
 - Cloudflare confirms the Worker has its `LoneWolfEngine` Durable Object namespace and one persisted object. Direct inspection of the Durable Object's internal SQLite metadata was denied by Cloudflare with `SQLITE_AUTH`; no state was changed.
 - No provider API calls were made, and no provider quota was intentionally consumed.
 - Continue observe-only operation. Keep the global stop engaged. Do not press Resume, enable paper/live mode, configure unapproved risk values, or fund a wallet.
+
+
+## Runtime scheduler and observability check — 2026-12-09
+
+- Cloudflare Workers Observability telemetry is active for `lonewolf-operator`; a read-only 24-hour query returned Worker and Durable Object events.
+- A Durable Object alarm invocation for `LoneWolfEngine` was recorded at 2026-12-09 07:09:47 UTC with outcome `ok` (wall time 3,775 ms; CPU time 9 ms). This confirms an alarm handler ran successfully, but does not prove the discovery provider scan completed or persisted evidence.
+- Cloudflare Observability reports zero active issues for service `lonewolf-operator` at the time of inspection.
+- The authenticated dashboard discovery-wallet API returned HTTP 200 during the operator's dashboard load. Production D1 discovery/watchlist tables remain empty; no discovery success is claimed.
+- No Helius/Jupiter/Birdeye provider request was made during this diagnostic. A controlled live discovery scan would consume provider quota; hold that step until the operator explicitly approves a bounded provider test.
+- Two Cloudflare Studio Durable Object SQL-inspection errors in telemetry correspond to the attempted internal metadata inspection, which returned `SQLITE_AUTH`; they are not attributed to the LONE WOLF application. No application state was changed.
+- Safety remains unchanged: observe mode, global stop engaged, live trading disabled, no paper execution, no signing, and no transfers.
