@@ -74,7 +74,7 @@ export function extractRpcSwapWalletEvidence(
   for(const entry of entries){
    if(!isRecord(entry)||typeof entry.owner!=="string"||!isAddress(entry.owner)||typeof entry.mint!=="string"||!isAddress(entry.mint))continue;
    const amount=isRecord(entry.uiTokenAmount)?entry.uiTokenAmount.amount:undefined;
-   if(typeof amount!=="string"||!/^\\d+$/.test(amount))continue;
+   if(typeof amount!=="string"||!/^\d+$/.test(amount))continue;
    const key=entry.owner+"|"+entry.mint;
    balances.set(key,(balances.get(key)??0n)+BigInt(amount)*BigInt(sign));
   }
