@@ -57,4 +57,23 @@ describe("HeliusParsedEventsClient", () => {
     expect(body.budget.maxScannedTransactions).toBe(5000);
     await expect(client.scanAddress({address:"program",time:{gte:1,lt:2},budget:{maxScannedTransactions:10001}})).rejects.toThrow(/between 1 and 10000/);
   });
+  it("falls back to standard JSON-RPC program history with batched transaction parsing",async()=>{
+    const signatures={result:[{signature:"sig-1",blockTime:150,err:null}]};
+    const parsed=[{jsonrpc:"2.0",id:1,result:{slot:1,blockTime:150,transaction:{signatures:["sig-1"]},meta:{err:null}}}];
+    const fetchMock=vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify(signatures),{status:200}))
+      .mockResolvedValueOnce(new Response(JSON.stringify(parsed),{status:200}));
+    const client=new HeliusParsedEventsClient({apiKey:"test-key",fetchImpl:fetchMock,maxRetries:0});
+    const page=await client.scanProgramTransactions({programId:"program",startTime:100,endTime:200,limit:50});
+    expect(page).toMatchObject({scannedTransactions:1,complete:true,transactions:[{signature:"sig-1",blockTime:150}]});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const first=JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
+    expect(first.method).toBe("getSignaturesForAddress");
+    expect(first.params[0]).toBe("program");
+    const second=JSON.parse(String(fetchMock.mock.calls[1]![1]?.body));
+    expect(Array.isArray(second)).toBe(true);
+    expect(second[0].method).toBe("getTransaction");
+    expect(second[0].params[1].encoding).toBe("jsonParsed");
+  });
+
 });
