@@ -65,5 +65,5 @@ Product requirements and approved decisions remain in the LONE WOLF Notion speci
 ## Latest CI evidence
 
 - Full GitHub Actions CI passed on commit 959861de586ab6736a0d372df965a0af45db329b: dependency audit, TypeScript typecheck, Worker compilation, and all unit tests.
-- Verified Worker artifact 16251171574, SHA-256 4fb12039de439f1c576bbac028345a370c675d2c5096239ad6800600604be7e739. Build artifact only; not deployed.
+- Verified Worker artifact 16251171574, SHA-256 4fb12039de439f1c576bbac028345a370c675d2c5096239ad680060be7e739. Build artifact only; not deployed.
 - The later documentation-only commit 6c28d6812e10ca726a54d2437d290120703d38df did not run CI.
