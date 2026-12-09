@@ -34,9 +34,9 @@ The source code and unit tests are not proof of a fully operational trading prod
 - Cloudflare D1 database: lonewolf-db
 - Production D1 has the additive paper_disqualification_exits table and retry index required by migration 0021. They were applied and verified directly through the D1 API on 9 December 2026.
 - The D1 database does not have a d1_migrations history table. Do not run the complete migration directory against this existing database until its incrementally provisioned schema baseline is reconciled.
-- Cloudflare confirms the latest Worker deployment is active at 100% traffic. The account-level workers.dev subdomain is leprechaunxyz, but the lonewolf-operator script route remains disabled. No Worker custom domain is attached.
+- Cloudflare confirms the Worker is active. The account-level workers.dev subdomain is leprechaunxyz; the lonewolf-operator script route is enabled and previews remain disabled. No Worker custom domain is attached.
 - The Worker has the expected D1 and Durable Object bindings; observability, persisted logs, and query-string redaction are enabled.
-- Production configuration remains operating_mode=observe, trading_paused=1, and live_trading_enabled=0. No watchlist wallets or paper orders/fills are configured.
+- Production configuration was rechecked on 9 December: operating_mode=observe, trading_paused=1, and live_trading_enabled=0. A post-login inspection found trading_paused had been cleared by a dashboard control action; it was immediately re-engaged and the correction was recorded in audit_log. No watchlist wallets, trader profiles, risk settings, paper orders, or fills are configured.
 - The successful 9 December source-sync deployment verified the four required Worker secret names/types (ADMIN_TOKEN, HELIUS_API_KEY, JUPITER_API_KEY, BIRDEYE_API_KEY) without reading their values. The GitHub Actions run passed audit, typecheck, Worker build, tests, and source upload.
 
 See deployment status and operator setup in docs/DEPLOYMENT.md.
@@ -64,7 +64,7 @@ npm test
 - Provider/indexer coverage for all Solana protocols and transaction patterns.
 - Candidate qualification thresholds, scoring weights, and scoring targets.
 - Portfolio risk limits and initial paper trading capital.
-- Complete a controlled runtime check of dashboard bearer-token authentication before enabling the per-Worker workers.dev route; keep public routing disabled until that check passes.
+- Complete runtime checks of /api/health, unauthenticated protected-API rejection, authenticated API access, Durable Object status, provider connectivity, and paper readiness. Public dashboard routing is enabled with preview routing disabled.
 - Production signing/key-management model and dedicated trading wallet.
 - Live DEX execution, transaction simulation, slippage/price-impact policy for real orders, and execution reconciliation.
 - Profit-sweep threshold, amount, operating reserve, verified main-wallet destination, and re-arm policy.
