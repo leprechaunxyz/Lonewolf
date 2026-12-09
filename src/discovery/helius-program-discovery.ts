@@ -32,7 +32,7 @@ export async function scanSolanaSwapPrograms(
 
  for(const program of programs){
   const storedCursor=options.paginationTokens?.[program.id];
-  let paginationToken=storedCursor?.startsWith("rpc:")?storedCursor.slice(4):undefined;
+  let paginationToken=storedCursor?.startsWith("rpc:")?storedCursor.slice(4):storedCursor;
   let programComplete=false;
   let useRpcFallback=Boolean(storedCursor?.startsWith("rpc:"));
   for(let pageNumber=0;pageNumber<options.maxPagesPerProgram;pageNumber++){
