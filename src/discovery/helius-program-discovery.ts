@@ -55,7 +55,7 @@ export async function scanSolanaSwapPrograms(
     const page:HeliusScanPage=await client.scanAddress({
      address:program.id,time:{gte:options.startTime,lt:options.endTime},match:{programs:[matchProgram]},
      limit:100,status:"succeeded",returnShape:"transactions",budget:{maxScannedTransactions},
-     ...(storedCursor?{paginationToken:storedCursor}:{})
+     ...(paginationToken?{paginationToken}:{})
     });
     result.pagesScanned++;
     result.scannedTransactions+=readMetric(page.scan?.scannedTransactions);
