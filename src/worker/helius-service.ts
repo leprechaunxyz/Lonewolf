@@ -42,7 +42,9 @@ export async function runWatchlistBackfill(
   if (!Number.isInteger(maxPagesPerWallet) || maxPagesPerWallet < 1 || maxPagesPerWallet > 10) {
     throw new RangeError("maxPagesPerWallet must be between 1 and 10");
   }
-  const wallets = (await db.prepare("SELECT wallet_address FROM wallet_watchlist WHERE status IN ('active','paused','rejected') ORDER BY added_at LIMIT 100").all<WatchRow>()).results ?? [];
+  const wallets = (await db.prepare(
+    "SELECT w.wallet_address FROM wallet_watchlist w LEFT JOIN (SELECT wallet_address,MAX(window_end) AS latest_window_end,MAX(CASE WHEN completed=0 THEN 1 ELSE 0 END) AS has_incomplete FROM ingestion_checkpoints WHERE provider='helius' GROUP BY wallet_address) c ON c.wallet_address=w.wallet_address WHERE w.status IN ('active','paused','rejected') ORDER BY CASE WHEN c.wallet_address IS NULL THEN 0 WHEN c.has_incomplete=1 THEN 1 ELSE 2 END,COALESCE(c.latest_window_end,0),w.added_at LIMIT 100"
+  ).all<WatchRow>()).results ?? [];
   const store = new D1EventStore(db);
   const result: WatchlistBackfillResult = {
     walletsScanned: wallets.length, pagesScanned: 0, transactionsSeen: 0,
