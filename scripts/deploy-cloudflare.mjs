@@ -52,6 +52,9 @@ function assertRequiredSchema(schema){
  const performanceTable=(schema?.result?.[0]?.results||[]).find(row=>row.name==="trader_base_quote_performance");
  const definition=String(performanceTable?.sql||"").replace(/\s+/g," ").toLowerCase();
  if(!definition.includes("max_drawdown_fraction real not null default 0 check (max_drawdown_fraction >= 0)")||definition.includes("max_drawdown_fraction <= 1"))throw new Error("Refusing deployment: trader_base_quote_performance still caps drawdown fractions at 100%; apply migration 0019.");
+ const profileTable=(schema?.result?.[0]?.results||[]).find(row=>row.name==="trader_profiles");
+ const profileDefinition=String(profileTable?.sql||"").replace(/\s+/g," ").toLowerCase();
+ if(!profileDefinition.includes("score_components_json text"))throw new Error("Refusing deployment: trader_profiles is missing score_components_json; apply migration 0020.");
 }
 
 const settingsPath="/accounts/"+accountId+"/workers/scripts/"+workerName+"/settings";
