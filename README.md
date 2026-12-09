@@ -26,7 +26,7 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 - Mobile-friendly operator dashboard source with wallet discovery queue, trader/position views, risk settings, audit history, emergency controls, paper readiness blockers, and a read-only reconciled paper ledger.
 - GitHub Actions dependency audit, typecheck, Worker compilation, unit tests, and a downloadable compiled Worker artifact.
 
-The source code and unit tests are not proof of a fully operational trading product. The latest Worker source is deployed, including the operator dashboard, but the per-Worker workers.dev route remains disabled and no custom domain is attached. The dashboard is therefore not publicly reachable yet. Paper mode is not enabled. Do not fund a trading wallet or enable live trading.
+The source code and unit tests are not proof of a fully operational trading product. The latest Worker source is deployed and the per-Worker workers.dev route is enabled with preview routing disabled. The operator dashboard is reachable and the operator successfully logged in using the rotated ADMIN_TOKEN. A full independent runtime check of every protected API and provider connection is still outstanding. Paper mode is not enabled. Do not fund a trading wallet or enable live trading.
 
 ## Deployment status
 
