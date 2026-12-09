@@ -24,28 +24,31 @@ This is a dated implementation snapshot. It records source-level capabilities se
 
 ## Deployment and operational state — verified 9 December 2026
 
-- Cloudflare Worker: lonewolf-operator; D1 database: lonewolf-db.
-- Production D1 contains the source-required schema through migration 0021. The additive paper_disqualification_exits table and idx_paper_disqualification_exit_retry index were applied directly through the D1 API and read back successfully on 9 December 2026.
-- This was a targeted, idempotent schema update only. The database still has no d1_migrations history table; do not run the complete migration directory until the existing incrementally provisioned schema baseline is reconciled.
-- The existing account-level workers.dev subdomain is leprechaunxyz, but the lonewolf-operator script's workers.dev route is disabled (enabled=false, previews_enabled=false). No Worker custom domain is attached.
-- The Worker still runs an older version than the latest GitHub source. The source-sync preflight cannot pass because none of the required Worker secrets are currently configured: ADMIN_TOKEN, HELIUS_API_KEY, JUPITER_API_KEY, and BIRDEYE_API_KEY. Only secret names/types were inspected; no secret values were read.
-- Production configuration remains observe-only: operating_mode=observe, trading_paused=1, live_trading_enabled=0. No watchlist wallets, trader profiles, risk configuration, paper orders/fills, or profit sweeps have been seeded.
-- Worker D1 and Durable Object bindings are present and match the expected production resources. Observability, persisted logs, and query-string redaction are enabled.
+- Cloudflare Worker: `lonewolf-operator`; D1 database: `lonewolf-db`.
+- Production D1 contains the required schema through migration 0021, including `paper_disqualification_exits` and `idx_paper_disqualification_exit_retry`.
+- The D1 database still has no `d1_migrations` history table; do not run the complete migration directory until the incrementally provisioned schema baseline is reconciled.
+- GitHub Actions deployment run [48245101568](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48245101568) completed successfully on `main`, commit `2efe08db2af8cab7d57493fbbe778b43ba10b605`. Audit, typecheck, deployment-script syntax, Worker build, all unit tests, and Worker upload passed.
+- Cloudflare confirms deployment version `4150a13a-2e9a-4fd3-8b9a-910c8cec2eaa` is active at 100% traffic.
+- The deployment preflight verified production observe mode, engaged global stop, disabled live trading, expected D1/DO bindings, required schema, observability, and all four Worker secret names/types. Secret values were not read.
+- The deployed Worker includes the mobile-friendly dashboard at `/`. Protected API routes use bearer-token authentication; source was reviewed, but runtime authentication has not yet been independently tested.
+- The account-level workers.dev subdomain is `leprechaunxyz`; the per-Worker route remains disabled (`enabled=false`, `previews_enabled=false`). No custom domain is attached. The dashboard is deployed but not publicly reachable.
+- Production remains `operating_mode=observe`, `trading_paused=1`, `live_trading_enabled=0`. Paper mode is not enabled and has not been validated end-to-end.
+- No watchlist wallets, trader profiles, risk configuration, paper orders/fills, or profit sweeps have been seeded.
+
 
 ## Explicit blockers / unresolved work
 
-- Configure the four required Worker secrets securely. Do not place their values in GitHub source, chat, or logs.
-- Deploy the current Worker source only after the deployment preflight verifies the D1 schema, observe-only state, bindings, observability, and secret bindings.
-- Enable the per-Worker workers.dev route only after the current protected Worker is deployed and operator authentication is verified; no public route was enabled during this check.
-- Configure and validate the operator admin token, then verify dashboard/API authentication and the deployed health/readiness endpoints.
+- Complete a controlled runtime check of the deployed dashboard and bearer-token authentication before enabling the per-Worker workers.dev route. Keep public routing disabled until that check passes and public access is explicitly approved.
+- Verify deployed `/api/health`, D1, Durable Object binding, provider connectivity, engine health, and paper readiness after controlled dashboard access is established.
 - Paper mode remains disabled. Before activation, configure a base quote, initial paper capital, quote/signal age limits, simulated slippage/fees, price-impact ceiling, source-equity freshness, portfolio limits, reserves, token-safety thresholds, scoring/qualification settings, and trader cap. No trader wallets are currently on the watchlist.
 - Reconcile the incrementally provisioned D1 migration baseline before adopting a formal migration-history workflow.
 - Complete source-wallet balance reconstruction beyond hourly inventory checkpoints and the available hourly-history window.
 - Broader protocol/indexer coverage and validation of transaction-pattern classification.
 - Final trader qualification thresholds, scoring weights/targets, numeric portfolio limits, initial paper capital, and trader replacement policy.
-- Continuous ingestion/scheduling, production source synchronization, and operational monitoring.
+- Continuous ingestion/scheduling and operational monitoring.
 - End-to-end validation of the deployed dashboard and paper engine.
 - Production signing/key-management, live DEX execution, real-order simulation/reconciliation, and authorized profit-transfer execution.
+
 
 ## Safety status
 
