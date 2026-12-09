@@ -17,7 +17,7 @@
 
 ## Unresolved — do not invent values
 - Minimum trade sample and trader qualification thresholds.
-- Candidate scoring formula and ranking weights.
+- Candidate scoring formula and ranking weights. Automatic discovery-to-monitoring of newly discovered swap signers is approved; monitoring does not bypass five-day evaluation, qualification, or following risk gates.
 - Numeric portfolio risk limits: daily loss, drawdown, position, token, aggregate, and trader exposure.
 - Qualification scoring is implemented as a configurable weighted model, but the formula/weights/targets and minimum qualification thresholds remain unapproved and unset; do not treat the current code defaults as an operator decision.
 - Helius is the selected transaction-history/indexing provider; Birdeye supplies historical valuation and token-safety data, and Jupiter supplies quote-only execution pricing. Historical coverage and provider limitations still require operational validation.
@@ -34,3 +34,10 @@
 - Giveback is persisted profit peak minus current net PnL. The caller must preserve the historical peak and supply consistent net PnL.
 - Position sizing requires explicit caps from configuration.
 - No domain function submits transactions or manages wallets.
+
+
+## Operator clarification — 2026-12-09
+- Paper-trading validation must use real Solana chain activity, real discovered wallets, real source swaps, and real market quotes with virtual capital only. No synthetic trades, hand-picked trader seed list, or arbitrary demo-only candidate subset.
+- Newly discovered valid trader wallets are to be added automatically to the monitored candidate pool. This is not automatic following: five-day history completeness, scoring/qualification, active-trader selection, and all risk/disqualification checks remain mandatory.
+- The operator dashboard must show marked paper account equity and total net PnL, realized and unrealized PnL, daily PnL, cash, fees, open positions, and the timestamp/health of the latest mark. Stale or missing marks must be explicit.
+- Virtual starting capital, quote asset, scoring/qualification policy, numeric portfolio limits, and simulation assumptions remain unresolved. Do not silently assign proposed values as approved settings.
