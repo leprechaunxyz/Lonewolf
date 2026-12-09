@@ -246,6 +246,14 @@ export default {
           return json({items});
         }catch(error){return json({items:[],error:error instanceof Error?error.message:"Paper signal history unavailable"});}
       }
+      if (request.method === "GET" && url.pathname === "/api/paper/disqualification-exits") {
+        try {
+          const result=await env.DB.prepare("SELECT trader_address,token_mint,quote_mint,status,attempts,next_attempt_at,reason,updated_at FROM paper_disqualification_exits ORDER BY updated_at DESC LIMIT 100").all();
+          return json({items:result.results??[]});
+        }catch(error){
+          return json({items:[],error:error instanceof Error?error.message:"Disqualification exit history unavailable"});
+        }
+      }
       if (request.method === "GET" && url.pathname === "/api/paper/status") {
         try {
           const status=await getPaperLedgerStatus(env.DB);
