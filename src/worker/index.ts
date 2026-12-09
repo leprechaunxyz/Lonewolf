@@ -218,13 +218,22 @@ export default {
           env.DB.prepare("SELECT value FROM risk_configuration WHERE key = 'mode' AND enabled=1").first<{value:string}>(),
           env.DB.prepare("SELECT value FROM risk_configuration WHERE key = 'base_quote_mint' AND enabled=1").first<{value:string}>()
         ]);
+        let paperLedger:Awaited<ReturnType<typeof getPaperLedgerStatus>>|null=null;
+        try{paperLedger=await getPaperLedgerStatus(env.DB);}catch(error){console.error("LONE_WOLF_PAPER_LEDGER_READ_FAILED",{message:error instanceof Error?error.message:"unknown"});}
         return json({
           mode: modeSetting?.value ?? "observe",
-          baseQuoteMint: quoteSetting?.value ?? null,
+          baseQuoteMint: quoteSetting?.value ?? paperLedger?.quoteMint ?? null,
           tradingPaused: setting?.value !== "0",
           liveTradingEnabled: false,
-          portfolioEquityQuote: null,
-          dailyNetPnlQuote: null,
+          portfolioEquityQuote: paperLedger?.lastEquityQuote ?? null,
+          dailyNetPnlQuote: paperLedger?.dailyNetPnlQuote ?? null,
+          paperInitialCapitalQuote:paperLedger?.initialCapitalQuote ?? null,
+          paperCashQuote:paperLedger?.cashQuote ?? null,
+          paperRealizedPnlQuote:paperLedger?.realizedPnlQuote ?? null,
+          paperUnrealizedPnlQuote:paperLedger?.unrealizedPnlQuote ?? null,
+          paperNetPnlQuote:paperLedger?.netPnlQuote ?? null,
+          paperFeesQuote:paperLedger?.feesQuote ?? null,
+          paperMarkUpdatedAt:paperLedger?.riskMarkUpdatedAt ?? null,
           activeTraders: traders,
           candidateTraders: candidates,
           openPositions: positions
