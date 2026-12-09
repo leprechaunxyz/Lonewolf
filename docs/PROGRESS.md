@@ -100,3 +100,13 @@ Product requirements and approved decisions remain in the LONE WOLF Notion speci
 - No Helius/Jupiter/Birdeye provider request was made during this diagnostic. A controlled live discovery scan would consume provider quota; hold that step until the operator explicitly approves a bounded provider test.
 - Two Cloudflare Studio Durable Object SQL-inspection errors in telemetry correspond to the attempted internal metadata inspection, which returned `SQLITE_AUTH`; they are not attributed to the LONE WOLF application. No application state was changed.
 - Safety remains unchanged: observe mode, global stop engaged, live trading disabled, no paper execution, no signing, and no transfers.
+
+
+## Discovery diagnostics and paper-readiness work — 2026-12-09
+
+- The operator dashboard previously discarded JSON error bodies for non-2xx API responses and displayed only a generic HTTP status. Updated the dashboard API helper to parse the response body and surface the server's actionable error message.
+- Wrapped the manual Helius program-discovery route with bounded, sanitized error reporting. Failures now emit a structured Worker log entry with error name, redacted/truncated message, and timestamp; the API returns a 502 diagnostic response rather than an opaque generic 500. API-key query parameters and bearer tokens are redacted before logging/returning.
+- This is diagnostic instrumentation only. It does not make another Helius request, alter production configuration, promote wallets, enable paper mode, clear the global stop, or enable live execution.
+- CI was triggered by the source commits and is being checked. Deployment remains pending CI verification and the existing observe-only/global-stop preflight.
+- Paper activation remains blocked by the product's intentionally unconfigured quote/capital, execution-cost, token-safety, and portfolio-risk settings; there are also no source wallets, qualified traders, or complete five-day risk states. These values must not be silently invented. The next implementation milestone is to validate provider discovery and the autonomous candidate-ingestion path, then explicitly approve a paper-only test configuration before starting paper execution.
+- Safety remains observe-only, global stop engaged, live trading disabled. No signing, transaction submission, wallet funding, or withdrawals are enabled.
