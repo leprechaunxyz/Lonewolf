@@ -2,7 +2,7 @@
 
 LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 is being built in safe stages: observe-only, paper trading, and only later a separately authorized live phase.
 
-**Safety boundary:** Live signing, transaction submission, and automated withdrawals remain unavailable. The GitHub source contains a paper-only source-event-to-order path and paper-only forced liquidation after trader disqualification. The currently deployed Cloudflare Worker is older than the latest source and is not synchronized with it. Do not treat the deployed Worker as running the current paper engine. Never commit seed phrases, private keys, API tokens, or production credentials.
+**Safety boundary:** Live signing, transaction submission, and automated withdrawals remain unavailable. The GitHub source contains a paper-only source-event-to-order path and paper-only forced liquidation after trader disqualification. The current GitHub source has now been deployed to the Cloudflare Worker in observe-only mode. Paper trading has not been enabled or validated end-to-end. Never commit seed phrases, private keys, API tokens, or production credentials.
 
 ## Current build
 
@@ -26,7 +26,7 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 - Mobile-friendly operator dashboard source with wallet discovery queue, trader/position views, risk settings, audit history, emergency controls, paper readiness blockers, and a read-only reconciled paper ledger.
 - GitHub Actions dependency audit, typecheck, Worker compilation, unit tests, and a downloadable compiled Worker artifact.
 
-The source code and unit tests are not proof of a fully deployed product. The current Cloudflare Worker is not synchronized with the latest GitHub source. The account-level workers.dev subdomain exists, but the lonewolf-operator script's workers.dev route is disabled and no custom domain is attached. Paper mode is not enabled. Do not fund a trading wallet or enable live trading.
+The source code and unit tests are not proof of a fully operational trading product. The latest Worker source is deployed, including the operator dashboard, but the per-Worker workers.dev route remains disabled and no custom domain is attached. The dashboard is therefore not publicly reachable yet. Paper mode is not enabled. Do not fund a trading wallet or enable live trading.
 
 ## Deployment status
 
@@ -34,10 +34,10 @@ The source code and unit tests are not proof of a fully deployed product. The cu
 - Cloudflare D1 database: lonewolf-db
 - Production D1 has the additive paper_disqualification_exits table and retry index required by migration 0021. They were applied and verified directly through the D1 API on 9 December 2026.
 - The D1 database does not have a d1_migrations history table. Do not run the complete migration directory against this existing database until its incrementally provisioned schema baseline is reconciled.
-- The account-level workers.dev subdomain is leprechaunxyz; the lonewolf-operator script route is currently disabled. No Worker custom domain is attached.
+- Cloudflare confirms the latest Worker deployment is active at 100% traffic. The account-level workers.dev subdomain is leprechaunxyz, but the lonewolf-operator script route remains disabled. No Worker custom domain is attached.
 - The Worker has the expected D1 and Durable Object bindings; observability, persisted logs, and query-string redaction are enabled.
 - Production configuration remains operating_mode=observe, trading_paused=1, and live_trading_enabled=0. No watchlist wallets or paper orders/fills are configured.
-- The source-sync deployment preflight currently fails closed because the required Worker secrets are absent: ADMIN_TOKEN, HELIUS_API_KEY, JUPITER_API_KEY, and BIRDEYE_API_KEY. Do not put secret values in source control or chat.
+- The successful 9 December source-sync deployment verified the four required Worker secret names/types (ADMIN_TOKEN, HELIUS_API_KEY, JUPITER_API_KEY, BIRDEYE_API_KEY) without reading their values. The GitHub Actions run passed audit, typecheck, Worker build, tests, and source upload.
 
 See deployment status and operator setup in docs/DEPLOYMENT.md.
 
@@ -64,7 +64,7 @@ npm test
 - Provider/indexer coverage for all Solana protocols and transaction patterns.
 - Candidate qualification thresholds, scoring weights, and scoring targets.
 - Portfolio risk limits and initial paper trading capital.
-- Secure provisioning of production Worker secrets, current-source deployment, protected dashboard routing, and operational monitoring.
+- Complete a controlled runtime check of dashboard bearer-token authentication before enabling the per-Worker workers.dev route; keep public routing disabled until that check passes.
 - Production signing/key-management model and dedicated trading wallet.
 - Live DEX execution, transaction simulation, slippage/price-impact policy for real orders, and execution reconciliation.
 - Profit-sweep threshold, amount, operating reserve, verified main-wallet destination, and re-arm policy.
