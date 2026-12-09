@@ -2,16 +2,16 @@
 
 ## Current deployed state — verified 9 December 2026
 
-- Cloudflare D1 database: lonewolf-db
-- D1 database ID: 4807a3f1-9a88-4a5b-90bd-b2f1f53c8c1c
-- Worker script: lonewolf-operator
-- Durable Object namespace: LoneWolfEngine
-- The Worker was deployed earlier with an observe-only implementation. It is not synchronized with the current GitHub source, which includes the paper signal processor and disqualification exit processor.
-- The account-level workers.dev subdomain leprechaunxyz exists, but the lonewolf-operator script's workers.dev route is disabled (enabled=false, previews_enabled=false). No custom Worker domain is attached. The dashboard is not publicly reachable at present.
-- The protected API requires an ADMIN_TOKEN. The required Worker secrets are currently absent: ADMIN_TOKEN, HELIUS_API_KEY, JUPITER_API_KEY, and BIRDEYE_API_KEY. The deployment preflight checks only secret names/types and never reads or prints secret values.
-- The existing DB D1 binding and ENGINE Durable Object namespace binding are present and match the expected production resources. Worker observability, persisted logs, and query-string redaction are enabled.
-- Production configuration is observe-only: operating_mode=observe, trading_paused=1, and live_trading_enabled=0. No watchlist wallets, trader profiles, risk configuration, paper orders/fills, or profit sweeps have been seeded.
-- Production D1 has no d1_migrations history table. Its schema was provisioned incrementally; do not run the full migration directory until the existing baseline is reconciled.
+- Cloudflare D1 database: lonewolf-db (ID `4807a3f1-9a88-4a5b-90bd-b2f1f53c8c1c`).
+- Worker script: `lonewolf-operator`; Durable Object namespace: `LoneWolfEngine`.
+- The latest GitHub source was deployed successfully by GitHub Actions run [48245101568](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48245101568), on `main` at commit `2efe08db2af8cab7d57493fbbe778b43ba10b605`. Cloudflare's deployment API confirms version `4150a13a-2e9a-4fd3-8b9a-910c8cec2eaa` is active at 100% traffic.
+- The workflow passed dependency audit, TypeScript typecheck, deployment-script syntax check, Worker build, full unit tests, and Worker source upload.
+- The deployment preflight verified observe-only mode, engaged global stop, live trading disabled, expected D1 and Durable Object bindings, required schema, Worker observability, and the four required Worker secret names/types. Secret values were never read or printed.
+- The mobile-friendly dashboard is included in the deployed Worker at `/`. Its protected API uses bearer-token authentication. The authentication implementation has been reviewed in source, but runtime authentication has not yet been independently tested.
+- The account-level workers.dev subdomain `leprechaunxyz` exists, but the per-Worker `workers.dev` route remains disabled (`enabled=false`, `previews_enabled=false`). No custom Worker domain is attached. The dashboard is deployed but not publicly reachable.
+- Production remains observe-only: `operating_mode=observe`, `trading_paused=1`, and `live_trading_enabled=0`. Paper mode has not been enabled or validated end-to-end.
+- Production D1 has no `d1_migrations` history table. Its schema was provisioned incrementally; do not run the full migration directory until the existing baseline is reconciled.
+
 
 ## Engineering update — 9 December 2026
 
@@ -52,24 +52,19 @@ The workflow has a mandatory observe-only preflight: it refuses to upload unless
 
 ## Required deployment work
 
-1. Migration 0021's required table and index are now applied and verified. Earlier migrations are present in the production schema, but the database still has no migration-history baseline; document/reconcile that baseline before using Wrangler migrations. Do not rerun the complete migration directory against the existing database.
-2. Configure ADMIN_TOKEN, HELIUS_API_KEY, JUPITER_API_KEY, and BIRDEYE_API_KEY as Cloudflare Worker secrets. The source-sync workflow refuses deployment if any of these bindings are missing. Never put Worker secrets in repository source or chat; the separate CLOUDFLARE_API_TOKEN belongs only in GitHub Actions Secrets.
+1. Reconcile and document the incrementally provisioned D1 migration baseline before adopting Wrangler migration-history management. Do not run the complete migration directory against the existing database.
+2. Complete a controlled runtime check of the deployed dashboard and bearer-token authentication. The source serves the dashboard at `/`; all API routes except `/api/health` require the configured `ADMIN_TOKEN`. The route remains disabled while this check is pending.
+3. Only after runtime authentication is verified and the operator explicitly approves public access, enable the per-Worker `workers.dev` route. Do not expose the dashboard before that check. The account-level subdomain already exists; no new account subdomain is needed.
+4. Verify `/api/health`, D1, Durable Object binding, provider connectivity, engine health, and paper readiness. Starting the engine is a separate operational action and does not authorize paper trading.
+5. Add source wallets to the active watchlist, backfill history, rebuild positions/P&L, and confirm complete history and position integrity.
+6. Resolve all remaining product decisions and configure every required paper setting: base quote, initial capital, quote age, maximum source-signal age, simulated slippage, fees, price-impact limit, source-equity checkpoint age, portfolio limits, reserve, token-safety thresholds, scoring weights/targets, qualification thresholds, and the operator-selected trader cap.
+7. Keep the global stop engaged during configuration and preflight. Do not treat readiness as authorization to trade.
+8. Only after explicit operator approval for a paper session, disengage the global stop for that controlled session and run end-to-end tests covering buys, partial exits, full exits, provider failures, restart/replay, D1 persistence failure, and stop behavior. Re-engage the stop when the session ends.
 
-   From a trusted local terminal, run each command and enter its value at the prompt (do not append the value to the command):
-   ~~~sh
-   npx wrangler secret put ADMIN_TOKEN --name lonewolf-operator
-   npx wrangler secret put HELIUS_API_KEY --name lonewolf-operator
-   npx wrangler secret put JUPITER_API_KEY --name lonewolf-operator
-   npx wrangler secret put BIRDEYE_API_KEY --name lonewolf-operator
-   ~~~
-   Add CLOUDFLARE_API_TOKEN separately as a GitHub Actions repository secret with the minimum Workers Scripts/D1 permissions needed by the deployment workflow.
-3. Manually dispatch the source-sync workflow with its observe-only confirmation enabled. It rebuilds/tests the current source and deploys code only to lonewolf-operator; verify the deployed module bundle matches the repository commit. It does not change bindings, secrets, or public routes.
-4. After deploying the current protected Worker and verifying bearer-token enforcement, enable the per-Worker workers.dev route. The account-level subdomain is already configured; no new account subdomain is needed. Do not enable public routing before the protected current source and operator authentication are verified.
-5. Sign in, start the Durable Object engine, and verify /api/health, D1, Durable Object binding, provider connectivity, and paper readiness. Readiness remains blocked while the engine is inactive.
-6. Add source wallets to the active watchlist, rebuild their history, and confirm complete history and position integrity.
-7. Configure every required paper setting: base quote, initial capital, quote age, maximum source-signal age, simulated slippage, fees, price-impact limit, source-equity checkpoint age, all portfolio limits, reserve, token-safety thresholds, scoring weights and targets, qualification thresholds, and the operator-selected max_active_traders cap.
-8. Confirm the paper readiness report has no blockers other than global_stop_engaged_new_buys_paused. Keep the global stop engaged during configuration and preflight; readiness must not be treated as authorization to trade.
-9. Only after explicit operator approval for a paper session, disengage the global stop for that controlled session and run end-to-end tests covering buys, partial exits, full exits, provider failures, restart/replay, D1 persistence failure, and stop behavior. Re-engage the stop when the session ends.
+## Not production-ready
+
+The latest Worker source and dashboard are deployed, but the dashboard route remains disabled pending runtime authentication verification. Paper mode has not been activated or validated end-to-end. Live execution, signing, and automated profit transfers remain unavailable. Do not fund a trading wallet or enable live trading.
+
 
 ## Not production-ready
 
