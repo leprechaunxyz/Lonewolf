@@ -9,6 +9,7 @@ describe("Cloudflare deployment preflight script",()=>{
   expect(source).toContain("const secretsBefore=await api(secretsPath)");
   expect(source).toContain("const secretsAfter=await api(secretsPath)");
   expect(source).toContain("assertRequiredSchema(schema)");
+  expect(source).toContain("\"paper_disqualification_exits\"");
   expect(source).toContain("max_drawdown_fraction <= 1");
   expect(source).toContain("apply migration 0019");
   expect(source).toContain('liveEnabled!=="0"');
