@@ -204,7 +204,7 @@ export class HeliusParsedEventsClient {
       jsonrpc:"2.0",id:1,method:"getSignaturesForAddress",
       params:[request.programId,{limit,commitment:"confirmed",...(request.before?{before:request.before}:{})}]
     });
-    if(!Array.isArray(signatureResponse.result))throw new Error("Helius RPC signature response has an unexpected shape");
+    if(!isRecord(signatureResponse)||!Array.isArray(signatureResponse.result))throw new Error("Helius RPC signature response has an unexpected shape");
     const signatures=(signatureResponse.result as unknown[]).filter((item):item is Record<string,unknown> =>
       isRecord(item)&&typeof item.signature==="string"
     );
