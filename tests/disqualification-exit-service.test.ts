@@ -33,11 +33,11 @@ describe("paper disqualification exits",()=>{
   expect(calls.some(call=>call.sql.includes("SET status='completed'"))).toBe(true);
  });
  it("retains failed exits for bounded exponential retry",async()=>{
-  execute.mockRejectedValue(new Error("Jupiter quote unavailable"));
+  execute.mockResolvedValue({status:"skipped",reason:"Jupiter quote unavailable"});
   const {db,calls}=database();
   const result=await processDisqualificationExits({db,context:context(),nowMs:1_700_000_000_000});
   expect(result.retried).toBe(1);
-  expect(result.errors[0]?.error).toBe("Jupiter quote unavailable");
+  expect(result.errors[0]?.error).toBe("disqualification_exit_skipped:Jupiter quote unavailable");
   const retry=calls.find(call=>call.sql.includes("SET attempts=?"));
   expect(retry?.args[0]).toBe(1);
   expect(retry?.args[1]).toBe(1_700_000_030);
