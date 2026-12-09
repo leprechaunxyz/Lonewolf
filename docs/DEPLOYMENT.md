@@ -44,7 +44,7 @@ GitHub Actions runs dependency audit, typecheck, Worker compilation, and unit te
 - The global stop is initialized as engaged. It blocks new paper buys while allowing risk-reducing sells.
 - Never use the primary wallet as a bot signer. Never provide or store its seed phrase/private key.
 
-## Prepared source-sync deployment
+## Source-sync deployment procedure (successfully executed 9 December 2026)
 
 A manually dispatched GitHub Actions workflow exists at .github/workflows/deploy-cloudflare.yml. It rebuilds and tests the Worker, then uses PUT /workers/scripts/{name}/content to replace code only. This endpoint does not replace Worker settings, bindings, secrets, or public routing. The deployment script verifies the existing D1 and Durable Object bindings, observability settings, required D1 tables, and required Worker secret names/types through Cloudflare's dedicated secrets endpoint before and after upload. It never reads or prints secret values.
 
@@ -68,4 +68,4 @@ The latest Worker source and dashboard are deployed, but the dashboard route rem
 
 ## Not production-ready
 
-The current Worker deployment is not synchronized with the current source, and the per-Worker public route is disabled. Paper mode has not been activated or validated end-to-end in the deployed Worker. Live execution, signing, and automated profit transfers remain unavailable. Do not fund a trading wallet or enable live trading.
+The latest Worker source and dashboard are deployed, but the per-Worker public route remains disabled pending runtime authentication verification. Paper mode has not been activated or validated end-to-end. Live execution, signing, and automated profit transfers remain unavailable. Do not fund a trading wallet or enable live trading.
