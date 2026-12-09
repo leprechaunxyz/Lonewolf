@@ -61,3 +61,10 @@ Product requirements and approved decisions remain in the [LONE WOLF Notion spec
 - Full GitHub Actions CI passed on `c0c94037358a4936b8cd15bd746bb51f02d23f17`: dependency audit, TypeScript typecheck, Worker compilation, and all unit tests.
 - CI published `lonewolf-worker-build` artifact `16251231289` (SHA-256 `64478a47bb5b5a11375165b439e572acffaa81256877c4a16c0a8673c7eb6875`). It is a build artifact, not a production deployment.
 - Production Worker and D1 remain unchanged. Migration 0021 must be applied and verified before the new source can pass deployment preflight; existing production secrets and public routing blockers remain unresolved.
+
+
+## Readiness retry correction — 9 December 2026
+
+- Corrected engine health tracking so deferred disqualification exits remain a readiness blocker for the entire time any durable exit row is pending, including while exponential backoff delays the next attempt. A retry is no longer briefly reported as healthy between attempts.
+- CI passed on commit `959861de586ab6736a0d372df965a0af45db329b`: dependency audit, TypeScript typecheck, Worker compilation, and all tests.
+- Verified Worker artifact `16251171574`, SHA-256 `4fb12039de439f1c576bbac028345a370c675d2c5096239ad6800604be7e739e`. Build artifact only; not deployed.
