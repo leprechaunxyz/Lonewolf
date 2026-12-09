@@ -10,7 +10,7 @@ This is a dated implementation snapshot. It records source-level capabilities se
 - Event-time source-equity approximation using Birdeye hourly wallet inventory and historical USD token prices at source-swap timestamps. This remains an hourly-balance approximation, not exact intra-hour reconstruction.
 - Bounded, resumable wallet discovery across Jupiter, DFlow, and Pump.fun, with idempotent evidence storage and manual operator review before watchlist promotion.
 - Helius historical ingestion/backfill, normalized wallet events, average-cost position reconstruction, quote-specific performance, and incomplete-history flags.
-- Trader disqualification rules: three consecutive losing trades or 50% giveback from the accumulated-profit high-water mark. New buys are blocked on disqualification; paper sells continue to mirror source exits. Forced liquidation of remaining inventory on disqualification remains unresolved.
+- Trader disqualification rules: three consecutive losing trades or 50% giveback from the accumulated-profit high-water mark. New buys are blocked on disqualification; paper forced liquidation of remaining inventory is implemented with durable idempotency, quote-only pricing, retry/backoff, and operator visibility. Live liquidation remains unavailable.
 - Portfolio risk evaluation, exposure caps, daily loss/drawdown checks, and global-stop logic.
 - Jupiter/Birdeye token-safety screening; unknown required evidence blocks buys.
 - Quote-only Jupiter paper execution with simulated slippage/fees, price-impact ceilings, persistent fills, deterministic replay, and idempotency.
@@ -22,49 +22,48 @@ This is a dated implementation snapshot. It records source-level capabilities se
 - Mobile-friendly operator dashboard source with discovery queue, trader/position views, risk settings, audit history, emergency controls, readiness blockers, and read-only reconciled paper ledger.
 - GitHub Actions dependency audit, typecheck, Worker compilation, unit tests, and downloadable compiled Worker artifact.
 
-## Deployment and operational state
+## Deployment and operational state — verified 9 December 2026
 
-- Cloudflare Worker: `lonewolf-operator`; D1 database: `lonewolf-db`.
-- The deployed Worker is older than the latest GitHub source and is not synchronized with the paper engine.
-- No public workers.dev subdomain or custom domain route is configured; the dashboard is not publicly reachable.
-- Paper mode is not enabled. Production D1 currently has no risk-configuration rows, watchlist wallets, trader profiles, paper orders/fills, or profit sweeps. Global stop is engaged and live trading is disabled.
-- The D1 database has no `d1_migrations` history table. Reconcile its incrementally provisioned schema baseline before running the full migration directory.
-- Manual source sync is guarded by checks for required tables, observe mode, engaged global stop, disabled live trading, observability, and configured Worker secrets.
+- Cloudflare Worker: lonewolf-operator; D1 database: lonewolf-db.
+- Production D1 contains the source-required schema through migration 0021. The additive paper_disqualification_exits table and idx_paper_disqualification_exit_retry index were applied directly through the D1 API and read back successfully on 9 December 2026.
+- This was a targeted, idempotent schema update only. The database still has no d1_migrations history table; do not run the complete migration directory until the existing incrementally provisioned schema baseline is reconciled.
+- The existing account-level workers.dev subdomain is leprechaunxyz, but the lonewolf-operator script's workers.dev route is disabled (enabled=false, previews_enabled=false). No Worker custom domain is attached.
+- The Worker still runs an older version than the latest GitHub source. The source-sync preflight cannot pass because none of the required Worker secrets are currently configured: ADMIN_TOKEN, HELIUS_API_KEY, JUPITER_API_KEY, and BIRDEYE_API_KEY. Only secret names/types were inspected; no secret values were read.
+- Production configuration remains observe-only: operating_mode=observe, trading_paused=1, live_trading_enabled=0. No watchlist wallets, trader profiles, risk configuration, paper orders/fills, or profit sweeps have been seeded.
+- Worker D1 and Durable Object bindings are present and match the expected production resources. Observability, persisted logs, and query-string redaction are enabled.
 
 ## Explicit blockers / unresolved work
 
+- Configure the four required Worker secrets securely. Do not place their values in GitHub source, chat, or logs.
+- Deploy the current Worker source only after the deployment preflight verifies the D1 schema, observe-only state, bindings, observability, and secret bindings.
+- Enable the per-Worker workers.dev route only after the current protected Worker is deployed and operator authentication is verified; no public route was enabled during this check.
+- Configure and validate the operator admin token, then verify dashboard/API authentication and the deployed health/readiness endpoints.
+- Paper mode remains disabled. Before activation, configure a base quote, initial paper capital, quote/signal age limits, simulated slippage/fees, price-impact ceiling, source-equity freshness, portfolio limits, reserves, token-safety thresholds, scoring/qualification settings, and trader cap. No trader wallets are currently on the watchlist.
+- Reconcile the incrementally provisioned D1 migration baseline before adopting a formal migration-history workflow.
 - Complete source-wallet balance reconstruction beyond hourly inventory checkpoints and the available hourly-history window.
 - Broader protocol/indexer coverage and validation of transaction-pattern classification.
 - Final trader qualification thresholds, scoring weights/targets, numeric portfolio limits, initial paper capital, and trader replacement policy.
-- Continuous ingestion/scheduling, production source synchronization, public routing, admin-token provisioning, and operational monitoring.
+- Continuous ingestion/scheduling, production source synchronization, and operational monitoring.
 - End-to-end validation of the deployed dashboard and paper engine.
 - Production signing/key-management, live DEX execution, real-order simulation/reconciliation, and authorized profit-transfer execution.
 
 ## Safety status
 
-Observe-only remains the deployed behavior. Paper mode is not enabled. Live signing, transaction submission, and automated withdrawals remain unavailable. Do not fund a trading wallet or enable live trading based on this snapshot.
+Observe-only remains the production behavior. Paper mode is not enabled. Live signing, transaction submission, and automated withdrawals remain unavailable. Do not fund a trading wallet or enable live trading based on this snapshot.
 
 ## Source of truth
 
-Product requirements and approved decisions remain in the [LONE WOLF Notion specification](https://app.notion.com/p/4300395a75c681aeb664d434f0b347c9). GitHub remains the technical record for implementation, tests, and engineering history.\n\n## Engineering progress — 2026-12-09 (disqualification exits)\n\n- Implemented a paper-only disqualification exit processor that closes all remaining trader-attributed positions for risk-state-disqualified traders in the configured base quote.\n- Added durable per-position exit state and migration `0021_paper_disqualification_exits.sql`; exits use deterministic idempotency keys and quote-only Jupiter pricing.\n- Failed, stale, or unacceptable quotes remain unfilled and retry with capped exponential backoff (30 seconds to one hour). Already-closed positions are reconciled without creating another order.\n- Integrated the processor into the Durable Object paper cycle and included unresolved exit failures in paper readiness health.\n- Updated deployment preflight to require the new table. Migration 0021 is not yet applied to production, so source deployment remains blocked until the additive schema change is safely applied and verified.\n- Live execution remains unavailable; no production deployment, paper-mode activation, live transaction signing, or transfer execution was performed.\n
+Product requirements and approved decisions remain in the LONE WOLF Notion specification. GitHub remains the technical record for implementation, tests, and engineering history.
 
-## Engineering progress — 2026-12-09 (operator visibility)
+## Engineering progress — 9 December 2026 (disqualification exits and production schema)
 
-- Added an authenticated read-only API endpoint for durable disqualification exit history.
-- Added a dashboard table showing each disqualified trader/token exit, completion or retry status, attempt count, next retry time, and last reason.
-- The engine's disqualification-exit errors are included in the operator engine health summary.
-- CI passed on commit `99959fa618d480599e4fc14a940ebe52cbdd3084` (dependency audit, typecheck, Worker build, and all tests).
+- Paper-only disqualification exits are implemented in source and covered by unit tests. Deferred exits remain visible as readiness blockers while retry backoff is pending.
+- Applied migration 0021's two additive D1 objects directly to production: paper_disqualification_exits and idx_paper_disqualification_exit_retry. Both were read back from sqlite_master after the write.
+- The migration was applied without running the full migration directory because production still lacks a reconciled d1_migrations baseline.
+- This clears the migration-0021 schema prerequisite only. It does not enable paper mode or authorize deployment/live trading.
 
+## Latest CI evidence
 
-## Final verification — 9 December 2026
-
-- Full GitHub Actions CI passed on `c0c94037358a4936b8cd15bd746bb51f02d23f17`: dependency audit, TypeScript typecheck, Worker compilation, and all unit tests.
-- CI published `lonewolf-worker-build` artifact `16251231289` (SHA-256 `64478a47bb5b5a11375165b439e572acffaa81256877c4a16c0a8673c7eb6875`). It is a build artifact, not a production deployment.
-- Production Worker and D1 remain unchanged. Migration 0021 must be applied and verified before the new source can pass deployment preflight; existing production secrets and public routing blockers remain unresolved.
-
-
-## Readiness retry correction — 9 December 2026
-
-- Corrected engine health tracking so deferred disqualification exits remain a readiness blocker for the entire time any durable exit row is pending, including while exponential backoff delays the next attempt. A retry is no longer briefly reported as healthy between attempts.
-- CI passed on commit `959861de586ab6736a0d372df965a0af45db329b`: dependency audit, TypeScript typecheck, Worker compilation, and all tests.
-- Verified Worker artifact `16251171574`, SHA-256 `4fb12039de439f1c576bbac028345a370c675d2c5096239ad6800604be7e739e`. Build artifact only; not deployed.
+- Full GitHub Actions CI passed on commit 959861de586ab6736a0d372df965a0af45db329b: dependency audit, TypeScript typecheck, Worker compilation, and all unit tests.
+- Verified Worker artifact 16251171574, SHA-256 4fb12039de439f1c576bbac028345a370c675d2c5096239ad6800600604be7e739. Build artifact only; not deployed.
+- The later documentation-only commit 6c28d6812e10ca726a54d2437d290120703d38df did not run CI.
