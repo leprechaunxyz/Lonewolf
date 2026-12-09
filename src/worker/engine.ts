@@ -8,6 +8,7 @@ import type { D1QueryBinding, WatchlistBackfillResult } from "./helius-service.j
 import { createPaperRuntimeContext } from "../paper/runtime-factory.js";
 import { BirdeyeEventTimeSourceEquityService } from "../paper/event-time-source-equity-service.js";
 import { processPaperCopySignals } from "../paper/signal-processor.js";
+import { processDisqualificationExits } from "../paper/disqualification-exit-service.js";
 import { refreshPaperPortfolioRiskSnapshot } from "../paper/risk-snapshot-service.js";
 
 interface EngineStorage {
@@ -166,6 +167,18 @@ export class LoneWolfEngine {
             }catch(error){
               await this.state.storage.put("lastPaperRiskMarkError",error instanceof Error?error.message:"Paper portfolio mark failed");
             }
+            try{
+              const exits=await processDisqualificationExits({db:this.env.DB,context,nowMs,maxPositions:20});
+              await this.state.storage.put("lastPaperDisqualificationExitRun",exits);
+              if(exits.retried>0){
+                const detail=exits.errors.slice(0,2).map(item=>item.traderAddress+"/"+item.tokenMint+": "+item.error).join(" | ");
+                await this.state.storage.put("lastPaperDisqualificationExitError",exits.retried+" disqualification exit(s) remain pending"+(detail?": "+detail:""));
+              }else{
+                await this.state.storage.delete("lastPaperDisqualificationExitError");
+              }
+            }catch(error){
+              await this.state.storage.put("lastPaperDisqualificationExitError",error instanceof Error?error.message:"Paper disqualification exit processor failed");
+            }
             const paper=await processPaperCopySignals({db:this.env.DB,context,sourceEquity,nowMs,maxEvents:20});
             await this.state.storage.put("lastPaperSignalRun",paper);
             const pendingRetries=await this.env.DB.prepare("SELECT COUNT(*) AS count FROM paper_signal_attempts a JOIN ingestion_events e ON e.event_id=a.event_id WHERE a.status='retry' AND e.processed=0").first<{count:number}>();
@@ -221,6 +234,8 @@ export class LoneWolfEngine {
       lastPaperSignalRun: await this.state.storage.get("lastPaperSignalRun") ?? null,
       lastPaperSignalError: await this.state.storage.get<string>("lastPaperSignalError") ?? null,
       lastPaperRiskMarkError: await this.state.storage.get<string>("lastPaperRiskMarkError") ?? null,
+      lastPaperDisqualificationExitRun: await this.state.storage.get("lastPaperDisqualificationExitRun") ?? null,
+      lastPaperDisqualificationExitError: await this.state.storage.get<string>("lastPaperDisqualificationExitError") ?? null,
       lastError: await this.state.storage.get<string>("lastError") ?? null,
       lastScheduleError: await this.state.storage.get<string>("lastScheduleError") ?? null,
       lastAlarmError: await this.state.storage.get<string>("lastAlarmError") ?? null,
