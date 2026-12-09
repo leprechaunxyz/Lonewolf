@@ -1,10 +1,10 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 const mocks=vi.hoisted(()=>({
- backfill:vi.fn(),discovery:vi.fn(),rebuild:vi.fn(),candidates:vi.fn(),following:vi.fn(),
+ backfill:vi.fn(),discovery:vi.fn(),promoteCandidates:vi.fn(),rebuild:vi.fn(),candidates:vi.fn(),following:vi.fn(),
  createContext:vi.fn(),sourceEquity:vi.fn(),processSignals:vi.fn(),markPortfolio:vi.fn()
 }));
 vi.mock("../src/worker/helius-service.js",()=>({runWatchlistBackfill:mocks.backfill}));
-vi.mock("../src/worker/discovery-service.js",()=>({runProgramWalletDiscovery:mocks.discovery}));
+vi.mock("../src/worker/discovery-service.js",()=>({runProgramWalletDiscovery:mocks.discovery,promoteDiscoveredWalletCandidates:mocks.promoteCandidates}));
 vi.mock("../src/worker/rebuild-service.js",()=>({rebuildWalletPositions:mocks.rebuild}));
 vi.mock("../src/worker/candidate-service.js",()=>({refreshCandidateProfiles:mocks.candidates}));
 vi.mock("../src/worker/following-service.js",()=>({rebalanceFollowingTraders:mocks.following}));
@@ -37,6 +37,7 @@ beforeEach(()=>{
  vi.clearAllMocks();
  mocks.backfill.mockResolvedValue({completedWallets:["wallet"],walletsScanned:1});
  mocks.discovery.mockResolvedValue({complete:true,newEvidence:3,programsScanned:3});
+ mocks.promoteCandidates.mockResolvedValue({availableCandidates:3,newlyMonitored:3,batchLimit:100});
  mocks.rebuild.mockResolvedValue({positionsWritten:1});
  mocks.candidates.mockResolvedValue({refreshed:1});
  mocks.following.mockResolvedValue({configured:true,selected:["wallet"]});
@@ -101,6 +102,7 @@ describe("LONE WOLF Durable Object engine",()=>{
   const {engine,storage,values,alarms}=harness("observe");
   await engine.alarm();
   expect(mocks.discovery).toHaveBeenCalledWith(expect.anything(),"helius",expect.any(Number),1,2000);
+  expect(mocks.promoteCandidates).toHaveBeenCalledWith(expect.anything(),100);
   expect(mocks.backfill).toHaveBeenCalledOnce();
   expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),["wallet"],expect.objectContaining({historicalPriceProvider:expect.anything()}));
   expect(mocks.candidates).toHaveBeenCalledWith(expect.anything());
