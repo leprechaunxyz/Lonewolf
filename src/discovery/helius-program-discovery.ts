@@ -1,6 +1,6 @@
 import {HeliusParsedEventsClient,type HeliusScanPage} from "../providers/helius/parsed-events-client.js";
 import {SOLANA_SWAP_PROGRAMS,type SolanaSwapProgram} from "./program-registry.js";
-import {extractSwapWalletEvidence,type DiscoveredWalletEvidence} from "./wallet-extractor.js";
+import {extractRpcSwapWalletEvidence,extractSwapWalletEvidence,type DiscoveredWalletEvidence} from "./wallet-extractor.js";
 export interface ProgramDiscoveryScanOptions {
  startTime:number;
  endTime:number;
