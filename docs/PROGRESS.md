@@ -110,3 +110,6 @@ Product requirements and approved decisions remain in the LONE WOLF Notion speci
 - CI was triggered by the source commits and is being checked. Deployment remains pending CI verification and the existing observe-only/global-stop preflight.
 - Paper activation remains blocked by the product's intentionally unconfigured quote/capital, execution-cost, token-safety, and portfolio-risk settings; there are also no source wallets, qualified traders, or complete five-day risk states. These values must not be silently invented. The next implementation milestone is to validate provider discovery and the autonomous candidate-ingestion path, then explicitly approve a paper-only test configuration before starting paper execution.
 - Safety remains observe-only, global stop engaged, live trading disabled. No signing, transaction submission, wallet funding, or withdrawals are enabled.
+
+
+- Follow-up hardening: the dashboard's engine-error summary now includes the background discovery error, and the paper-readiness API now treats a persisted discovery error as an unhealthy pipeline blocker. This prevents a green/ready presentation from overlooking a failed discovery stage.
