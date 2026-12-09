@@ -9,6 +9,8 @@ export interface PaperLedgerStatus {
  initialCapitalQuote:number|null;
  fillCount:number;
  realizedPnlQuote:number;
+ unrealizedPnlQuote:number|null;
+ netPnlQuote:number|null;
  feesQuote:number;
  cashQuote:number|null;
  openPositions:Array<{traderAddress:string;tokenMint:string;quantity:number;costBasisQuote:number;averageCostQuote:number}>;
@@ -32,7 +34,7 @@ export async function getPaperLedgerStatus(db:PaperD1Database):Promise<PaperLedg
  const fillCount=fillsCount?.count??0;
  if(!baseline){
   if(fillCount>0)throw new Error("Paper fills exist but the frozen runtime baseline is missing");
-  return {configured:false,quoteMint:null,initialCapitalQuote:null,fillCount:0,realizedPnlQuote:0,feesQuote:0,cashQuote:null,openPositions:[],aggregatePositions:[],lastFillAt:null,lastEquityQuote:null,dailyNetPnlQuote:null,peakEquityQuote:null,dailyDate:null,riskMarkUpdatedAt:null,plannedOrders:planned?.count??0,integrity:"ok"};
+  return {configured:false,quoteMint:null,initialCapitalQuote:null,fillCount:0,realizedPnlQuote:0,unrealizedPnlQuote:null,netPnlQuote:null,feesQuote:0,cashQuote:null,openPositions:[],aggregatePositions:[],lastFillAt:null,lastEquityQuote:null,dailyNetPnlQuote:null,peakEquityQuote:null,dailyDate:null,riskMarkUpdatedAt:null,plannedOrders:planned?.count??0,integrity:"ok"};
  }
  if(!baseline.quote_mint||!Number.isFinite(baseline.initial_capital_quote)||baseline.initial_capital_quote<=0)throw new Error("Paper runtime baseline is corrupt");
  const portfolioState=await db.prepare("SELECT daily_date,daily_start_equity_quote,peak_equity_quote,last_equity_quote,updated_at FROM paper_portfolio_state WHERE quote_mint=?").bind(baseline.quote_mint).first<PortfolioStateRow>();
@@ -53,6 +55,8 @@ export async function getPaperLedgerStatus(db:PaperD1Database):Promise<PaperLedg
   })),
   aggregatePositions:snapshot.positions.filter(position=>position.quantity>1e-12),
   lastFillAt,lastEquityQuote:portfolioState?.last_equity_quote??null,
+  netPnlQuote:portfolioState?portfolioState.last_equity_quote-baseline.initial_capital_quote:null,
+  unrealizedPnlQuote:portfolioState?portfolioState.last_equity_quote-baseline.initial_capital_quote-(snapshot.realizedPnlByQuoteMint[baseline.quote_mint]??0):null,
   dailyNetPnlQuote:portfolioState?portfolioState.last_equity_quote-portfolioState.daily_start_equity_quote:null,
   peakEquityQuote:portfolioState?.peak_equity_quote??null,dailyDate:portfolioState?.daily_date??null,
   riskMarkUpdatedAt:portfolioState?.updated_at??null,plannedOrders:planned?.count??0,integrity:"ok"
