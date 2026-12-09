@@ -69,7 +69,6 @@ export function extractRpcSwapWalletEvidence(
  }
  if(signers.size===0)return [];
  const balances=new Map<string,bigint>();
- const mintsByOwner=new Map<string,Set<string>>();
  const apply=(entries:unknown,sign:number)=>{
   if(!Array.isArray(entries))return;
   for(const entry of entries){
@@ -78,9 +77,6 @@ export function extractRpcSwapWalletEvidence(
    if(typeof amount!=="string"||!/^\\d+$/.test(amount))continue;
    const key=entry.owner+"|"+entry.mint;
    balances.set(key,(balances.get(key)??0n)+BigInt(amount)*BigInt(sign));
-   const ownerMints=mintsByOwner.get(entry.owner)??new Set<string>();
-   ownerMints.add(entry.mint);
-   mintsByOwner.set(entry.owner,ownerMints);
   }
  };
  apply(meta.preTokenBalances,-1);
