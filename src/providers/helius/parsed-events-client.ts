@@ -27,6 +27,14 @@ export interface HeliusScanPage {
   scan?: { matchedTransactions?: number; creditsCharged?: number; [key: string]: unknown };
 }
 
+
+export interface HeliusRpcProgramPage {
+  transactions: Array<{signature:string;blockTime:number;transaction:unknown}>;
+  scannedTransactions:number;
+  paginationToken?:string|null;
+  complete:boolean;
+}
+
 export interface HeliusClientOptions {
   apiKey: string;
   baseUrl?: string;
@@ -172,6 +180,97 @@ export class HeliusParsedEventsClient {
     }
     throw lastError ?? new Error("Helius request failed");
   }
+
+  /**
+   * Read-only fallback for accounts that cannot use the paid Parsed Events
+   * Scan API. Standard Solana RPC is used to page program signatures, then a
+   * JSON-RPC batch fetches parsed transactions for signer-owned token deltas.
+   */
+  async scanProgramTransactions(request:{
+    programId:string;
+    startTime:number;
+    endTime:number;
+    before?:string;
+    limit?:number;
+  }):Promise<HeliusRpcProgramPage>{
+    if(!request.programId.trim())throw new Error("programId is required");
+    if(!Number.isSafeInteger(request.startTime)||!Number.isSafeInteger(request.endTime)||request.startTime>=request.endTime){
+      throw new RangeError("RPC discovery time range must be valid Unix seconds");
+    }
+    const limit=request.limit??50;
+    if(!Number.isInteger(limit)||limit<1||limit>100)throw new RangeError("RPC discovery limit must be between 1 and 100");
+    const endpoint=this.baseUrl+"/?api-key="+encodeURIComponent(this.options.apiKey);
+    const signatureResponse=await this.rpcFetch(endpoint,{
+      jsonrpc:"2.0",id:1,method:"getSignaturesForAddress",
+      params:[request.programId,{limit,commitment:"confirmed",...(request.before?{before:request.before}:{})}]
+    });
+    if(!Array.isArray(signatureResponse.result))throw new Error("Helius RPC signature response has an unexpected shape");
+    const signatures=(signatureResponse.result as unknown[]).filter((item):item is Record<string,unknown> =>
+      isRecord(item)&&typeof item.signature==="string"
+    );
+    const last=signatures[signatures.length-1];
+    const lastBlockTime=last?numberValue(last.blockTime):undefined;
+    const complete=signatures.length<limit||(lastBlockTime!==undefined&&lastBlockTime<request.startTime);
+    const paginationToken=!complete&&last&&typeof last.signature==="string"?last.signature:null;
+    const selected=signatures.filter(item=>{
+      const blockTime=numberValue(item.blockTime);
+      return blockTime!==undefined&&blockTime>=request.startTime&&blockTime<request.endTime&&item.err===null;
+    });
+    const calls=selected.map((item,index)=>({
+      jsonrpc:"2.0",id:index+1,method:"getTransaction",
+      params:[item.signature,{encoding:"jsonParsed",commitment:"confirmed",maxSupportedTransactionVersion:0}]
+    }));
+    let transactionResults:unknown[]=[];
+    if(calls.length>0){
+      const batch=await this.rpcFetch(endpoint,calls);
+      const responses=Array.isArray(batch)?batch:[batch];
+      const byId=new Map<number,unknown>();
+      for(const response of responses){
+        if(isRecord(response)&&typeof response.id==="number")byId.set(response.id,response.result??null);
+      }
+      transactionResults=calls.map(call=>byId.get(call.id)??null);
+    }
+    const transactions:Array<{signature:string;blockTime:number;transaction:unknown}>=[];
+    selected.forEach((item,index)=>{
+      const transaction=transactionResults[index];
+      const blockTime=numberValue(item.blockTime);
+      if(transaction!==null&&transaction!==undefined&&blockTime!==undefined){
+        transactions.push({signature:String(item.signature),blockTime,transaction});
+      }
+    });
+    return {transactions,scannedTransactions:signatures.length,paginationToken,complete};
+  }
+
+  private async rpcFetch(endpoint:string,body:unknown):Promise<unknown>{
+    let lastError="Helius standard RPC request failed";
+    for(let attempt=0;attempt<=this.maxRetries;attempt++){
+      try{
+        const response=await this.fetchImpl(endpoint,{
+          method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)
+        });
+        const text=await response.text();
+        if(!response.ok){
+          lastError="Helius standard RPC returned HTTP "+response.status+": "+text.slice(0,240);
+          if(![429,500,502,503,504].includes(response.status)||attempt===this.maxRetries)throw new Error(lastError);
+        }else{
+          const payload:unknown=JSON.parse(text);
+          if(Array.isArray(payload))return payload;
+          if(!isRecord(payload))throw new Error("Helius standard RPC response has an unexpected shape");
+          if(isRecord(payload.error)){
+            const message=typeof payload.error.message==="string"?payload.error.message:"JSON-RPC error";
+            throw new Error("Helius standard RPC error: "+message.slice(0,240));
+          }
+          return payload;
+        }
+      }catch(error){
+        lastError=error instanceof Error?error.message:lastError;
+        if(attempt===this.maxRetries||!/fetch|network|HTTP (429|500|502|503|504)/i.test(lastError))throw new Error(lastError);
+      }
+      await delay(this.retryBaseDelayMs*2**attempt);
+    }
+    throw new Error(lastError);
+  }
+
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
