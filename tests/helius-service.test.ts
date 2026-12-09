@@ -21,6 +21,7 @@ describe("watchlist backfill exit monitoring",()=>{
   vi.stubGlobal("fetch",fetchMock);
   const result=await runWatchlistBackfill(db,"test-key",1700000200,1);
   expect(queries.some(sql=>sql.includes("wallet_watchlist")&&sql.includes("status IN ('active','paused','rejected')"))).toBe(true);
+  expect(queries.some(sql=>sql.includes("latest_window_end")&&sql.includes("c.wallet_address IS NULL")&&sql.includes("has_incomplete=1"))).toBe(true);
   expect(result.walletsScanned).toBe(2);
   expect(result.completedWallets).toEqual(["paused-wallet","rejected-wallet"]);
   expect(fetchMock).toHaveBeenCalledTimes(2);
