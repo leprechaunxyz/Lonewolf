@@ -339,7 +339,7 @@ export default {
         return json({ok:true,walletAddress,status,engineWake,...(auditWarning?{auditWarning}:{})});
       }
       if (request.method === "GET" && url.pathname === "/api/traders") {
-        const result = await env.DB.prepare("SELECT address,status,score,rolling_net_pnl,win_rate,completed_trades,consecutive_losses,disqualification_reason,qualification_status,qualification_reason,quote_mint,updated_at FROM trader_profiles ORDER BY CASE status WHEN 'following' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END, score DESC LIMIT 200").all();
+        const result = await env.DB.prepare("SELECT address,status,score,score_components_json,rolling_net_pnl,win_rate,completed_trades,consecutive_losses,disqualification_reason,qualification_status,qualification_reason,quote_mint,updated_at FROM trader_profiles ORDER BY CASE status WHEN 'following' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END, score DESC LIMIT 200").all();
         return json({ items: result.results ?? [] });
       }
       if (request.method === "GET" && url.pathname === "/api/positions") {
