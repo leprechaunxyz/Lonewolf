@@ -126,3 +126,5 @@ Product requirements and approved decisions remain in the LONE WOLF Notion speci
 - Added regression coverage for automatic candidate promotion, idempotency, preserving rejected entries, fair ingestion prioritization, and paper unrealized/net PnL.
 - Notion product specification and GitHub decisions log now record the operator-confirmed autonomous real-data/virtual-capital direction. Numeric paper capital, base quote, scoring thresholds, risk limits, and execution simulation assumptions remain unresolved and must not be fabricated.
 - These source changes are not yet deployed. Production remains observe-only, global stop engaged, and live trading disabled. No provider retry was made as part of this code work.
+
+- Verification: full CI passed on `b3cdc42794a624c3ffad870d3129c3f1dac653f8` (GitHub Actions run [48252794010](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48252794010)); dependency audit, TypeScript typecheck, Worker build, and all unit tests passed. Worker artifact `16259361491` (SHA-256 `f99294eb6a2e0b5e6a9ed0da877a8bb8cab70ccda6a541ae144f8d26a7c38b40`). Source changes remain undeployed; production is still on the prior observe-only Worker.
