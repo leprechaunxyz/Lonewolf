@@ -55,3 +55,33 @@ export async function runProgramWalletDiscovery(
  }
  return result;
 }
+
+
+export interface AutoMonitoringResult {
+  availableCandidates: number;
+  newlyMonitored: number;
+  batchLimit: number;
+}
+
+/**
+ * Automatically moves discovered signers into the monitored candidate pool.
+ * This is not a follow decision: qualification and following remain separate
+ * downstream gates. Existing paused/rejected/operator rows are never overwritten.
+ */
+export async function promoteDiscoveredWalletCandidates(
+  db:D1QueryBinding,
+  batchLimit=100
+):Promise<AutoMonitoringResult>{
+  if(!Number.isInteger(batchLimit)||batchLimit<1||batchLimit>500)throw new RangeError("batchLimit must be between 1 and 500");
+  const rows=await db.prepare(
+    "SELECT d.wallet_address,MAX(d.block_time) AS last_seen FROM wallet_discovery_evidence d WHERE NOT EXISTS(SELECT 1 FROM wallet_watchlist w WHERE w.wallet_address=d.wallet_address) GROUP BY d.wallet_address ORDER BY last_seen DESC,d.wallet_address LIMIT ?"
+  ).bind(batchLimit).all<{wallet_address:string}>();
+  let newlyMonitored=0;
+  for(const row of rows.results??[]){
+    const saved=await db.prepare(
+      "INSERT OR IGNORE INTO wallet_watchlist(wallet_address,source,status) VALUES(?,'discovery','active')"
+    ).bind(row.wallet_address).run();
+    newlyMonitored+=saved.meta?.changes??0;
+  }
+  return {availableCandidates:rows.results?.length??0,newlyMonitored,batchLimit};
+}
