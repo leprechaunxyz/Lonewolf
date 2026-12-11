@@ -4,24 +4,26 @@
 
 - Operator preview: [https://lonewolf-operator.leprechaunxyz.workers.dev](https://lonewolf-operator.leprechaunxyz.workers.dev)
 - Repository: [leprechaunxyz/Lonewolf](https://github.com/leprechaunxyz/Lonewolf), branch main.
-- Automatic GitHub Actions CI → Cloudflare pipeline is verified. Latest CI [48885725476](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48885725476) passed for commit d4aaf03dadca0afc6dfc92a5322b3c04afcafbf6 (63 test files, 318 tests); deployment [48885833314](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48885833314) succeeded.
-- Cloudflare active version db8923cd-6b14-40e1-9147-5498d634258b at 100% traffic, created 22:07:24 UTC. Existing D1/DO bindings, secrets, observability, and workers.dev routing were preserved.
-- Production discovery verified: 453 evidence rows, 231 unique wallet addresses, 100 active discovery candidates, and 100 unscored candidate profiles. No wallets are followed. Ingestion events/checkpoints remain zero pending the corrected backfill cycle.
-- Provider fetch receiver issue fixed across all eight provider clients. Helius history request uses time.gte/time.lte; initial backfill is five days; network fees are converted into quote asset using cached hourly historical prices. If fee conversion fails, the page is not checkpointed and is retried.
-- Backfill is limited to 25 candidate wallets per engine cycle, two pages per wallet. D1 records backfill attempt/success/error diagnostics; the dashboard shows the last attempt time and pipeline errors.
-- Parsed Events history is a Helius paid-plan feature. If production returns a plan-related HTTP 403, implement standard RPC backfill (getSignaturesForAddress + getTransaction/jsonParsed) rather than assuming the user has a paid plan.
+- Automatic GitHub Actions CI → Cloudflare pipeline is verified. Latest CI [48888510622](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48888510622) passed for commit 08606ffde322115ed19b16ac09a5e83ebc0d4fde (63 test files, 321 tests); deployment [48888583786](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48888583786) succeeded.
+- Cloudflare active version 6411a2c8-7cf0-4d45-8463-9e2374be4058 at 100% traffic, created 22:24:26 UTC. Existing D1/DO bindings, secrets, observability, and workers.dev routing were preserved.
+- Production discovery verified: 453 evidence rows, 231 unique wallet addresses, 100 active discovery candidates, and 100 unscored candidate profiles. No wallets are followed.
+- Wallet history backfill has started: 226 real events across two wallets (90 transfer, 136 unknown, zero accepted swaps) and two incomplete five-day checkpoints. The first cycle hit Cloudflare's per-invocation API request ceiling; the mitigation is deployed.
+- Helius Parsed Events swap normalization now reads summary.parsedData input/output mints and rawTokenAmount, and checks wallet balance deltas to resolve multi-hop swaps. Existing unknown/transfer rows can be upgraded to swap_trade on replay.
+- D1 discovery evidence and ingestion events are batch-written; candidate promotion, candidate refresh, and backfill are capped at 25 per cycle. Historical network fees are converted to the trade quote asset with cached hourly historical prices; fee-conversion failure prevents checkpoint advancement.
+- The two incomplete wallet checkpoints have been reset to replay their first five-day page. Verify that the next engine cycle upgrades true swaps, records backfill success, and stays below the API request ceiling.
 - Production remains observe-only, trading_paused=1, live_trading_enabled=0. Paper orders, fills, positions, and risk_configuration remain zero.
 - No Inverso integration. No live signing, transaction broadcasting, wallet funding, or withdrawals.
 
 ## Paper-testing acceptance gate
 
-1. Verify the next backfill attempt and read back backfill_last_attempt_at / backfill_last_success_at / backfill_last_error.
-2. Confirm ingestion_events and ingestion_checkpoints populate with real Helius history, normalized swaps, correct quote-denominated fees, and completed five-day windows.
+1. Verify the next backfill cycle replays the two reset wallets, classifies real swap trades, and records backfill_last_success_at without backfill_last_error.
+2. Confirm ingestion_events and ingestion_checkpoints populate across the 25-wallet batches with correct mints, amounts, signatures, timestamps, and quote-denominated fees.
 3. Verify candidate scoring and qualification; incomplete history or fee conversion errors must keep a wallet unqualified.
 4. Continue discovery cursor pages and candidate promotion in bounded batches.
 5. Resolve paper-only configuration values and obtain explicit approval for a paper session. Keep live trading, signing, transaction broadcasting, and withdrawals disabled.
 
 ---
+
 
 ## Engineering update — 9 December 2026
 
