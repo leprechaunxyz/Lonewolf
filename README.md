@@ -2,7 +2,19 @@
 
 LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 is being built in safe stages: observe-only, paper trading, and only later a separately authorized live phase.
 
-**Safety boundary:** Live signing, transaction submission, and automated withdrawals remain unavailable. The GitHub source contains a paper-only source-event-to-order path and paper-only forced liquidation after trader disqualification. The current GitHub source has now been deployed to the Cloudflare Worker in observe-only mode. Paper trading has not been enabled or validated end-to-end. Never commit seed phrases, private keys, API tokens, or production credentials.
+**Safety boundary:** Live signing, transaction submission, and automated withdrawals remain unavailable. The GitHub source contains a paper-only source-event-to-order path and paper-only forced liquidation after trader disqualification. The latest source is deployed only after the automated GitHub Actions deployment completes; the active Cloudflare version may lag behind main while CI/deployment is running. Production remains observe-only with the global stop engaged. Paper trading has not been enabled or validated end-to-end. Never commit seed phrases, private keys, API tokens, or production credentials.
+
+## Current operator status — 2026-12-11
+
+- Dashboard preview: [https://lonewolf-operator.leprechaunxyz.workers.dev](https://lonewolf-operator.leprechaunxyz.workers.dev)
+- GitHub source of truth: [main branch](https://github.com/leprechaunxyz/Lonewolf)
+- Automated path: a successful GitHub Actions CI run on main now triggers the Cloudflare source-deployment workflow. The deployment workflow also retains a manually dispatched fallback.
+- Deployment remains source-only. The deployment script verifies the existing D1 and Durable Object bindings, required secret names/types, required D1 schema, observability, and production safety state before and after upload. It refuses to deploy unless the system is observe-only, the global stop is engaged, and live trading is disabled. It does not change routes, bindings, secrets, or trading settings.
+- Latest verified CI before this deployment-pipeline change: run [48257203159](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48257203159), commit b16a1d247088fc34225915f34624c1bd5c22b3fe, successful. The new workflow change itself must pass CI and complete its first automatic deployment before it is considered verified.
+- Cloudflare architecture inspection on 11 December confirms the Worker is connected to D1 and the Durable Object engine; workers.dev routing is enabled and preview routing is disabled. The active deployment at inspection time was still the 9 December version, not the latest GitHub source.
+- Read-only production D1 inspection on 11 December: operating_mode=observe, trading_paused=1, live_trading_enabled=0. Counts remain zero for wallet_watchlist, wallet_discovery_evidence, ingestion_events, trader_profiles, paper_orders, paper_fills, positions, and risk_configuration. No discovery success timestamp or discovery error diagnostic was present.
+- Consequently, do not claim live Helius discovery, candidate ingestion, trader evaluation, or paper execution is working yet. The next acceptance gate is: successful automatic deployment → verified real provider discovery → candidate monitoring and history ingestion → complete five-day evaluation → paper configuration and paper-only end-to-end test.
+- No Inverso integration is part of this project pipeline. No live trading, signing, transaction broadcasting, wallet funding, or withdrawals are enabled.
 
 ## Current build
 
@@ -11,7 +23,7 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 - Proportional copy entry sizing and proportional partial/full exit planning.
 - Current wallet equity valuation via paginated Helius DAS inventory and Jupiter spot prices, with fail-closed handling for unsupported assets, missing prices, and incomplete pagination.
 - Event-time source equity from Birdeye hourly wallet inventory, repriced with historical USD token prices at the source swap timestamp and converted to the configured quote. This is a bounded hourly-balance approximation, not exact intra-hour wallet reconstruction.
-- Bounded Helius program-based wallet discovery across Jupiter, DFlow, and Pump.fun, with resumable scan cursors, idempotent evidence storage, and operator review before watchlist promotion.
+- Bounded Helius program-based wallet discovery across Jupiter, DFlow, and Pump.fun, with resumable scan cursors and idempotent evidence storage. Discovered wallets are auto-added to the active candidate-monitoring pool; candidate monitoring is not trader following, and qualification is still required.
 - Trader disqualification after three consecutive losing trades or 50% giveback from the profit high-water mark. It blocks new buys; paper mode now force-closes remaining trader-attributed positions through a durable, idempotent, quote-only exit processor with capped retries and operator visibility.
 - Portfolio risk evaluation, exposure caps, daily loss/drawdown checks, and global-stop logic.
 - Jupiter and Birdeye token-safety screening; unknown required evidence blocks buys.
@@ -26,7 +38,7 @@ LONE WOLF is a Solana trader-discovery and proportional copy-trading system. V1 
 - Mobile-friendly operator dashboard source with wallet discovery queue, trader/position views, risk settings, audit history, emergency controls, paper readiness blockers, and a read-only reconciled paper ledger.
 - GitHub Actions dependency audit, typecheck, Worker compilation, unit tests, and a downloadable compiled Worker artifact.
 
-The source code and unit tests are not proof of a fully operational trading product. The latest Worker source is deployed and the per-Worker workers.dev route is enabled with preview routing disabled. The operator dashboard is reachable and the operator successfully logged in using the rotated ADMIN_TOKEN. A full independent runtime check of every protected API and provider connection is still outstanding. Paper mode is not enabled. Do not fund a trading wallet or enable live trading.
+The source code and unit tests are not proof of a fully operational trading product. The dashboard is reachable at the Cloudflare link below, but the active Worker version must be checked against the latest main commit after each deployment. As of the latest production D1 inspection on 11 December, the database contains no discovery evidence, monitored wallets, ingestion events, trader profiles, paper orders/fills, positions, or risk configuration. Provider discovery and the paper pipeline have therefore not been proven operational. Paper mode is not enabled. Do not fund a trading wallet or enable live trading.
 
 ## Deployment status
 
