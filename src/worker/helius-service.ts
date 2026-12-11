@@ -61,7 +61,7 @@ export async function runWatchlistBackfill(
       const checkpoint = await db.prepare(
         "SELECT window_start,window_end,pagination_token,completed FROM ingestion_checkpoints WHERE wallet_address=? AND provider='helius' ORDER BY updated_at DESC LIMIT 1"
       ).bind(wallet.wallet_address).first<CheckpointRow>();
-      const windowStart = checkpoint && checkpoint.completed === 0 ? checkpoint.window_start : checkpoint?.window_end ?? 0;
+      const windowStart = checkpoint && checkpoint.completed === 0 ? checkpoint.window_start : checkpoint?.window_end ?? Math.max(1, nowSeconds - 5 * 24 * 60 * 60);
       const windowEnd = checkpoint && checkpoint.completed === 0 ? checkpoint.window_end : nowSeconds;
       if (windowStart >= windowEnd) continue;
       let cursor = checkpoint && checkpoint.completed === 0 ? checkpoint.pagination_token : null;
