@@ -121,7 +121,7 @@ export class LoneWolfEngine {
       }
       let corePipelineHealthy=discoveryHealthy;
       try{
-        const monitoring=await promoteDiscoveredWalletCandidates(this.env.DB,100);
+        const monitoring=await promoteDiscoveredWalletCandidates(this.env.DB,25);
         await this.state.storage.put("lastAutoMonitoring",monitoring);
         await this.state.storage.delete("lastAutoMonitoringError");
       }catch(error){
@@ -189,7 +189,7 @@ export class LoneWolfEngine {
       // Refresh every active watchlist wallet even after upstream ingestion or rebuild errors.
       let candidateRefreshSucceeded=false;
       try{
-        const candidates=await refreshCandidateProfiles(this.env.DB);
+        const candidates=await refreshCandidateProfiles(this.env.DB,undefined,25);
         await this.state.storage.put("lastCandidateRefresh",candidates);
         await this.state.storage.delete("lastCandidateRefreshError");
         candidateRefreshSucceeded=true;
