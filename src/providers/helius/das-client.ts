@@ -7,7 +7,7 @@ export interface HeliusDasClientOptions {apiKey:string;fetchImpl?:typeof fetch;m
 export class HeliusDasClient {
  private readonly fetchImpl:typeof fetch;
  private readonly maxPages:number;
- constructor(private readonly options:HeliusDasClientOptions){if(!options.apiKey.trim())throw new Error("Helius API key is required");this.fetchImpl=options.fetchImpl??fetch;this.maxPages=options.maxPages??10;if(!Number.isInteger(this.maxPages)||this.maxPages<1||this.maxPages>20)throw new RangeError("maxPages must be between 1 and 20");}
+ constructor(private readonly options:HeliusDasClientOptions){if(!options.apiKey.trim())throw new Error("Helius API key is required");this.fetchImpl=options.fetchImpl??fetch.bind(globalThis);this.maxPages=options.maxPages??10;if(!Number.isInteger(this.maxPages)||this.maxPages<1||this.maxPages>20)throw new RangeError("maxPages must be between 1 and 20");}
  async getAssetsByOwner(ownerAddress:string):Promise<HeliusDasOwnerAssets>{
   if(!ownerAddress.trim())throw new Error("ownerAddress is required");
   const items:HeliusDasAsset[]=[],seen=new Set<string>();let total:number|undefined,nativeBalance:HeliusDasOwnerAssets["nativeBalance"];
