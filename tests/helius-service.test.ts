@@ -34,4 +34,35 @@ describe("watchlist backfill exit monitoring",()=>{
   expect(firstBody).not.toHaveProperty("tokenAccounts");
   expect(firstBody).not.toHaveProperty("status");
  });
+ it("converts SOL network fees into stablecoin quote amounts before accepting a swap",async()=>{
+  const savedEvents:any[]=[];
+  const db={prepare:(sql:string)=>{
+   let values:unknown[]=[];
+   const statement:any={
+    bind(...args:unknown[]){values=args;return statement;},
+    async all(){return sql.includes("wallet_watchlist")?{results:[{wallet_address:"wallet"}]}:{results:[]};},
+    async first(){return null;},
+    async run(){
+     if(sql.includes("INSERT OR IGNORE INTO ingestion_events"))savedEvents.push(JSON.parse(String(values[6])));
+     return {meta:{changes:1}};
+    }
+   };
+   return statement;
+  }} as unknown as D1QueryBinding;
+  const transaction={
+   signature:"swap-signature",slot:123,blockTime:1_800_000_000,fee:5000,summary:{type:"swap"},
+   tokenTransfers:[
+    {fromUserAccount:"wallet",mint:"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",tokenAmount:1},
+    {toUserAccount:"wallet",mint:"TOKEN",tokenAmount:2}
+   ]
+  };
+  const fetchMock=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({data:[transaction],paginationToken:null}),{status:200}));
+  vi.stubGlobal("fetch",fetchMock);
+  const historicalPriceProvider={getHistoricalPriceUsd:vi.fn(async(mint:string)=>({priceUsd:mint==="So11111111111111111111111111111111111111112"?200:1}))};
+  const result=await runWatchlistBackfill(db,"test-key",1_800_000_100,1,historicalPriceProvider);
+  expect(result.acceptedTrades).toBe(1);
+  expect(savedEvents[0]).toMatchObject({classification:"swap_trade",quoteMint:"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",feeQuoteAmount:0.001});
+  expect(historicalPriceProvider.getHistoricalPriceUsd).toHaveBeenCalledTimes(2);
+ });
+
 });
