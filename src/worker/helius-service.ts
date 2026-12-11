@@ -45,7 +45,7 @@ export async function runWatchlistBackfill(
     throw new RangeError("maxPagesPerWallet must be between 1 and 10");
   }
   const wallets = (await db.prepare(
-    "SELECT w.wallet_address FROM wallet_watchlist w LEFT JOIN (SELECT wallet_address,MAX(window_end) AS latest_window_end,MAX(CASE WHEN completed=0 THEN 1 ELSE 0 END) AS has_incomplete FROM ingestion_checkpoints WHERE provider='helius' GROUP BY wallet_address) c ON c.wallet_address=w.wallet_address WHERE w.status IN ('active','paused','rejected') ORDER BY CASE WHEN c.wallet_address IS NULL THEN 0 WHEN c.has_incomplete=1 THEN 1 ELSE 2 END,COALESCE(c.latest_window_end,0),w.added_at LIMIT 100"
+    "SELECT w.wallet_address FROM wallet_watchlist w LEFT JOIN (SELECT wallet_address,MAX(window_end) AS latest_window_end,MAX(CASE WHEN completed=0 THEN 1 ELSE 0 END) AS has_incomplete FROM ingestion_checkpoints WHERE provider='helius' GROUP BY wallet_address) c ON c.wallet_address=w.wallet_address WHERE w.status IN ('active','paused','rejected') ORDER BY CASE WHEN c.wallet_address IS NULL THEN 0 WHEN c.has_incomplete=1 THEN 1 ELSE 2 END,COALESCE(c.latest_window_end,0),w.added_at LIMIT 25"
   ).all<WatchRow>()).results ?? [];
   const store = new D1EventStore(db);
   const historicalPriceCache = new Map<string, Promise<number>>();
@@ -132,11 +132,6 @@ export async function runWatchlistBackfill(
             await db.prepare("INSERT INTO wallet_history_integrity(wallet_address,status,reason,updated_at) VALUES(?,'incomplete',?,datetime('now')) ON CONFLICT(wallet_address) DO UPDATE SET status='incomplete',reason=excluded.reason,updated_at=datetime('now')")
               .bind(wallet.wallet_address,normalized.reason).run();
             continue;
-          }
-          if (normalized.reason.startsWith("historical_fee_conversion_failed")) {
-            result.errors.push({walletAddress:wallet.wallet_address,error:normalized.reason});
-            await db.prepare("INSERT INTO wallet_history_integrity(wallet_address,status,reason,updated_at) VALUES(?,'incomplete',?,datetime('now')) ON CONFLICT(wallet_address) DO UPDATE SET status='incomplete',reason=excluded.reason,updated_at=datetime('now')")
-              .bind(wallet.wallet_address,normalized.reason).run();
           }
           const saved = await store.saveEvent("helius", normalized.event);
           if (saved === "inserted") result.normalizedEvents += 1;
