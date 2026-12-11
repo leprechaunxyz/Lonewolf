@@ -97,4 +97,22 @@ describe("watchlist backfill exit monitoring",()=>{
   expect(checkpointWrites).toHaveLength(0);
  });
 
+ it("starts a new wallet history window at the five-day evaluation boundary",async()=>{
+  const db={prepare:(sql:string)=>{
+   const statement:any={
+    bind(){return statement;},
+    async all(){return sql.includes("wallet_watchlist")?{results:[{wallet_address:"new-wallet"}]}:{results:[]};},
+    async first(){return null;},
+    async run(){return {meta:{changes:1}};}
+   };
+   return statement;
+  }} as unknown as D1QueryBinding;
+  const fetchMock=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({data:[],paginationToken:null}),{status:200}));
+  vi.stubGlobal("fetch",fetchMock);
+  const now=1_800_000_000;
+  await runWatchlistBackfill(db,"test-key",now,1);
+  const body=JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+  expect(body.time).toEqual({gte:now-5*24*60*60,lte:now});
+ });
+
 });
