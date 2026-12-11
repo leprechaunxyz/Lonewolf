@@ -16,7 +16,10 @@ export interface JupiterTokenRecord {
   };
 }
 export class JupiterTokenClient {
-  constructor(private readonly apiKey?: string, private readonly fetchImpl: typeof fetch = fetch) {}
+  private readonly fetchImpl: typeof fetch;
+  constructor(private readonly apiKey?: string, fetchImpl: typeof fetch = fetch) {
+    this.fetchImpl = fetchImpl === fetch ? fetch.bind(globalThis) : fetchImpl;
+  }
   async getTokenByMint(mint: string): Promise<JupiterTokenRecord | null> {
     if (!mint.trim()) throw new Error("Mint address is required");
     const url = "https://api.jup.ag/tokens/v2/search?query=" + encodeURIComponent(mint);
