@@ -78,6 +78,7 @@ export async function runWatchlistBackfill(
         result.pagesScanned += 1;
         result.transactionsSeen += response.data.length;
 
+        let pageHadFeeConversionError = false;
         for (const raw of response.data) {
           if (typeof raw !== "object" || raw === null) continue;
           let normalized = normalizeHeliusTransaction(raw as HeliusTransactionLike, {
@@ -119,6 +120,13 @@ export async function runWatchlistBackfill(
               };
             }
           }
+          if (normalized.reason.startsWith("historical_fee_conversion_failed")) {
+            pageHadFeeConversionError = true;
+            result.errors.push({walletAddress:wallet.wallet_address,error:normalized.reason});
+            await db.prepare("INSERT INTO wallet_history_integrity(wallet_address,status,reason,updated_at) VALUES(?,'incomplete',?,datetime('now')) ON CONFLICT(wallet_address) DO UPDATE SET status='incomplete',reason=excluded.reason,updated_at=datetime('now')")
+              .bind(wallet.wallet_address,normalized.reason).run();
+            continue;
+          }
           if (!normalized.event) {
             result.errors.push({walletAddress:wallet.wallet_address,error:normalized.reason});
             await db.prepare("INSERT INTO wallet_history_integrity(wallet_address,status,reason,updated_at) VALUES(?,'incomplete',?,datetime('now')) ON CONFLICT(wallet_address) DO UPDATE SET status='incomplete',reason=excluded.reason,updated_at=datetime('now')")
@@ -135,6 +143,9 @@ export async function runWatchlistBackfill(
           if (normalized.acceptedAsTrade && saved === "inserted") result.acceptedTrades += 1;
         }
 
+        // Do not advance past a swap whose network fee could not be converted.
+        // The page is replayed on the next cycle after the historical price source recovers.
+        if (pageHadFeeConversionError) break;
         cursor = response.paginationToken ?? null;
         completed = cursor === null;
         await store.saveCheckpoint(wallet.wallet_address, "helius", windowStart, windowEnd, {
