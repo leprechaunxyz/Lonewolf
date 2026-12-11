@@ -25,5 +25,13 @@ describe("watchlist backfill exit monitoring",()=>{
   expect(result.walletsScanned).toBe(2);
   expect(result.completedWallets).toEqual(["paused-wallet","rejected-wallet"]);
   expect(fetchMock).toHaveBeenCalledTimes(2);
+  const firstBody=JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+  expect(firstBody.time).toEqual({gte:1700000000,lte:1700000100});
+  expect(firstBody.sortOrder).toBe("asc");
+  expect(firstBody.limit).toBe(100);
+  expect(firstBody).not.toHaveProperty("blockTimeGte");
+  expect(firstBody).not.toHaveProperty("blockTimeLte");
+  expect(firstBody).not.toHaveProperty("tokenAccounts");
+  expect(firstBody).not.toHaveProperty("status");
  });
 });
