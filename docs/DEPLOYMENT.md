@@ -1,5 +1,35 @@
 # Deployment and operator setup
 
+## Current status — verified 11 December 2026
+
+- Operator preview: [https://lonewolf-operator.leprechaunxyz.workers.dev](https://lonewolf-operator.leprechaunxyz.workers.dev)
+- Repository: [leprechaunxyz/Lonewolf](https://github.com/leprechaunxyz/Lonewolf), branch main.
+- The deployment pipeline is GitHub Actions CI → Cloudflare Worker. A successful CI completion on main triggers the source-deployment workflow. A manual observe-only dispatch remains available as a fallback.
+- The deployment workflow checks out the exact commit that passed CI, rebuilds and re-tests it, then runs scripts/deploy-cloudflare.mjs. The script refuses deployment unless production is in observe mode, trading_paused=1, and live_trading_enabled=0. It also validates the existing D1/DO bindings, required schema, observability, and required secret names/types. It uploads source only; it does not change bindings, routes, secrets, or production trading configuration.
+- Latest previously verified CI: [run 48257203159](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48257203159), commit b16a1d247088fc34225915f34624c1bd5c22b3fe, successful. The new automatic deployment trigger must pass its own CI run and complete a deployment before the pipeline change is considered verified.
+- Cloudflare's active deployment at the 11 December inspection was still version 9d4d031e-b3db-4b1a-ab97-00a485d5cd4a, created 9 December. It was not the latest GitHub source. Do not assume a source commit is deployed until the Cloudflare deployment version and deployed code are read back.
+- Read-only D1 check on 11 December confirmed operating_mode=observe, trading_paused=1, and live_trading_enabled=0. Row counts were zero for wallet watchlist, discovery evidence, ingestion events, trader profiles, paper orders, paper fills, positions, and risk configuration. No discovery success/error diagnostic was present. Real provider discovery and paper execution are not verified.
+- The Worker architecture card confirms the existing Worker, D1 database, Durable Object engine, and workers.dev route. Preview routing is disabled.
+- No Inverso integration. No live signing, transaction broadcasting, wallet funding, or automated withdrawals.
+
+## Paper-testing acceptance gate
+
+1. Confirm the automated workflow deploys the exact passing main commit to the existing Worker.
+2. Confirm /api/health and the authenticated dashboard API work; confirm unauthenticated protected routes reject requests.
+3. Confirm the Durable Object is active and its status/alarms reflect real runs, not merely successful request completion.
+4. Verify real Helius discovery returns valid Solana wallet evidence; confirm candidate auto-monitoring does not mark candidates as followed.
+5. Verify Helius backfill and normalization produce source swap events with correct owner, token, side, amount, signature, slot, and block time. Cross-check sample transactions against Solana RPC independently.
+6. Verify position reconstruction, valuation completeness, five-day performance, qualification/disqualification, and trader selection with real history. Incomplete history must not qualify a wallet.
+7. Only after those gates pass, settle unresolved paper-only configuration (quote asset, virtual starting capital, numerical portfolio caps, fees/slippage/impact assumptions, and qualification thresholds) and obtain explicit operator approval to start a paper session.
+8. Test entries, partial exits, full exits, disqualification liquidation, provider outages, duplicate/reordered events, restart/replay, stale quotes, and global-stop behavior. Confirm active P&L and audit history in the dashboard.
+9. Keep live trading, signing, transaction broadcasting, and withdrawals disabled. Paper readiness is not authorization for live trading.
+
+The user wants the pipeline to run through ChatGPT → GitHub → Cloudflare, with no Inverso integration. The dashboard link is the operator preview; it is not proof that the data pipeline is live.
+
+---
+
+# Deployment and operator setup
+
 ## Current deployed state — verified 9 December 2026
 
 - Cloudflare D1 database: lonewolf-db (ID `4807a3f1-9a88-4a5b-90bd-b2f1f53c8c1c`).
