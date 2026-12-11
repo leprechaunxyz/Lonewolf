@@ -39,10 +39,18 @@ export async function runProgramWalletDiscovery(
   result.matchedTransactions+=scan.matchedTransactions;
   result.creditsCharged+=scan.creditsCharged;
   if(!scan.complete){result.complete=false;result.pendingPrograms.push(program.id);}
-  for(const evidence of scan.evidence){
-   const saved=await db.prepare("INSERT OR IGNORE INTO wallet_discovery_evidence(wallet_address,program_id,signature,block_time,token_mints_json) VALUES(?,?,?,?,?)")
-    .bind(evidence.walletAddress,evidence.programId,evidence.signature,evidence.timestamp,JSON.stringify(evidence.tokenMints)).run();
-   result.newEvidence+=saved.meta?.changes??0;
+  const evidenceStatements=scan.evidence.map(evidence=>db.prepare("INSERT OR IGNORE INTO wallet_discovery_evidence(wallet_address,program_id,signature,block_time,token_mints_json) VALUES(?,?,?,?,?)")
+   .bind(evidence.walletAddress,evidence.programId,evidence.signature,evidence.timestamp,JSON.stringify(evidence.tokenMints)));
+  if(db.batch){
+   for(let offset=0;offset<evidenceStatements.length;offset+=50){
+    const saved=await db.batch(evidenceStatements.slice(offset,offset+50));
+    result.newEvidence+=saved.reduce((sum,item)=>sum+(item.meta?.changes??0),0);
+   }
+  }else{
+   for(const statement of evidenceStatements){
+    const saved=await statement.run();
+    result.newEvidence+=saved.meta?.changes??0;
+   }
   }
   const pagesScanned=(resuming?state!.pages_scanned:0)+scan.pagesScanned;
   const scannedTransactions=(resuming?state!.scanned_transactions:0)+scan.scannedTransactions;
@@ -77,11 +85,17 @@ export async function promoteDiscoveredWalletCandidates(
     "SELECT d.wallet_address,MAX(d.block_time) AS last_seen FROM wallet_discovery_evidence d WHERE NOT EXISTS(SELECT 1 FROM wallet_watchlist w WHERE w.wallet_address=d.wallet_address) GROUP BY d.wallet_address ORDER BY last_seen DESC,d.wallet_address LIMIT ?"
   ).bind(batchLimit).all<{wallet_address:string}>();
   let newlyMonitored=0;
-  for(const row of rows.results??[]){
-    const saved=await db.prepare(
-      "INSERT OR IGNORE INTO wallet_watchlist(wallet_address,source,status) VALUES(?,'discovery','active')"
-    ).bind(row.wallet_address).run();
-    newlyMonitored+=saved.meta?.changes??0;
+  const statements=(rows.results??[]).map(row=>db.prepare(
+    "INSERT OR IGNORE INTO wallet_watchlist(wallet_address,source,status) VALUES(?,'discovery','active')"
+  ).bind(row.wallet_address));
+  if(db.batch){
+    const saved=await db.batch(statements);
+    newlyMonitored=saved.reduce((sum,item)=>sum+(item.meta?.changes??0),0);
+  }else{
+    for(const statement of statements){
+      const saved=await statement.run();
+      newlyMonitored+=saved.meta?.changes??0;
+    }
   }
   return {availableCandidates:rows.results?.length??0,newlyMonitored,batchLimit};
 }
