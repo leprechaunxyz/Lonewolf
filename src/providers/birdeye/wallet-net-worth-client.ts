@@ -24,7 +24,7 @@ export class BirdeyeWalletNetWorthClient {
  private readonly fetchImpl:typeof fetch;
  constructor(private readonly options:BirdeyeWalletNetWorthOptions){
   if(!options.apiKey.trim())throw new Error("Birdeye API key is required");
-  this.fetchImpl=options.fetchImpl??fetch;
+  this.fetchImpl=options.fetchImpl??fetch.bind(globalThis);
  }
  async getHourlyNetWorthUsd(walletAddress:string,unixTime:number,now=Math.floor(Date.now()/1000)):Promise<BirdeyeWalletNetWorthSnapshot>{
   if(!walletAddress.trim())throw new Error("Wallet address is required");
