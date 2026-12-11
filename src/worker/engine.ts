@@ -137,8 +137,9 @@ export class LoneWolfEngine {
       }catch(diagnosticError){
         console.error("LONE_WOLF_BACKFILL_DIAGNOSTIC_WRITE_FAILED",{message:diagnosticError instanceof Error?diagnosticError.message:"Backfill attempt diagnostic persistence failed"});
       }
+      const historicalPriceProvider=this.env.BIRDEYE_API_KEY?new BirdeyeHistoricalPriceClient({apiKey:this.env.BIRDEYE_API_KEY}):undefined;
       try{
-        const result=await runWatchlistBackfill(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,2);
+        const result=await runWatchlistBackfill(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,2,historicalPriceProvider);
         backfillResult=result;
         await this.state.storage.put("lastRun",result);
         if(Array.isArray(result.errors)&&result.errors.length>0){
@@ -173,7 +174,7 @@ export class LoneWolfEngine {
         }
       }
       try{
-        const rebuild=await rebuildWalletPositions(this.env.DB,backfillResult.completedWallets,this.env.BIRDEYE_API_KEY?{historicalPriceProvider:new BirdeyeHistoricalPriceClient({apiKey:this.env.BIRDEYE_API_KEY})}:{});
+        const rebuild=await rebuildWalletPositions(this.env.DB,backfillResult.completedWallets,historicalPriceProvider?{historicalPriceProvider}:{});
         await this.state.storage.put("lastRebuild",rebuild);
         if(Array.isArray(rebuild.errors)&&rebuild.errors.length>0){
           corePipelineHealthy=false;
