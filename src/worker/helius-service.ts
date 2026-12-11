@@ -66,13 +66,10 @@ export async function runWatchlistBackfill(
       for (let pageNumber = 0; pageNumber < maxPagesPerWallet; pageNumber += 1) {
         const response = await fetchWithRetry(apiKey, {
           address: wallet.wallet_address,
-          blockTimeGte: windowStart,
-          blockTimeLte: windowEnd,
+          time: { gte: windowStart, lte: windowEnd },
           sortOrder: "asc",
-          status: "succeeded",
           limit: 100,
-          ...(cursor ? { paginationToken: cursor } : {}),
-          tokenAccounts: "balanceChanged"
+          ...(cursor ? { paginationToken: cursor } : {})
         });
         result.pagesScanned += 1;
         result.transactionsSeen += response.data.length;
