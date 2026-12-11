@@ -44,7 +44,7 @@ describe("watchlist backfill exit monitoring",()=>{
     async all(){return sql.includes("wallet_watchlist")?{results:[{wallet_address:"wallet"}]}:{results:[]};},
     async first(){return sql.includes("wallet_history_integrity")?{reason:"historical_fee_conversion_failed: temporary pricing outage"}:null;},
     async run(){
-     if(sql.includes("INSERT OR IGNORE INTO ingestion_events"))savedEvents.push(JSON.parse(String(values[6])));
+     if(sql.includes("INSERT INTO ingestion_events"))savedEvents.push(JSON.parse(String(values[6])));
      if(sql.includes("DELETE FROM wallet_history_integrity"))clearedIntegrity.push(sql);
      return {meta:{changes:1}};
     }
@@ -78,7 +78,7 @@ describe("watchlist backfill exit monitoring",()=>{
     async all(){return sql.includes("wallet_watchlist")?{results:[{wallet_address:"wallet"}]}:{results:[]};},
     async first(){return null;},
     async run(){
-     if(sql.includes("INSERT OR IGNORE INTO ingestion_events"))savedEvents.push(JSON.parse(String(values[6])));
+     if(sql.includes("INSERT INTO ingestion_events"))savedEvents.push(JSON.parse(String(values[6])));
      if(sql.includes("INSERT INTO ingestion_checkpoints"))checkpointWrites.push(sql);
      return {meta:{changes:1}};
     }
