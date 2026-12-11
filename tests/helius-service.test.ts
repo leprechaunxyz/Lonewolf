@@ -36,14 +36,16 @@ describe("watchlist backfill exit monitoring",()=>{
  });
  it("converts SOL network fees into stablecoin quote amounts before accepting a swap",async()=>{
   const savedEvents:any[]=[];
+  const clearedIntegrity:string[]=[];
   const db={prepare:(sql:string)=>{
    let values:unknown[]=[];
    const statement:any={
     bind(...args:unknown[]){values=args;return statement;},
     async all(){return sql.includes("wallet_watchlist")?{results:[{wallet_address:"wallet"}]}:{results:[]};},
-    async first(){return null;},
+    async first(){return sql.includes("wallet_history_integrity")?{reason:"historical_fee_conversion_failed: temporary pricing outage"}:null;},
     async run(){
      if(sql.includes("INSERT OR IGNORE INTO ingestion_events"))savedEvents.push(JSON.parse(String(values[6])));
+     if(sql.includes("DELETE FROM wallet_history_integrity"))clearedIntegrity.push(sql);
      return {meta:{changes:1}};
     }
    };
@@ -63,6 +65,7 @@ describe("watchlist backfill exit monitoring",()=>{
   expect(result.acceptedTrades).toBe(1);
   expect(savedEvents[0]).toMatchObject({classification:"swap_trade",quoteMint:"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",feeQuoteAmount:0.001});
   expect(historicalPriceProvider.getHistoricalPriceUsd).toHaveBeenCalledTimes(2);
+  expect(clearedIntegrity).toHaveLength(1);
  });
 
  it("does not checkpoint or store a stablecoin swap when historical fee conversion is unavailable",async()=>{
