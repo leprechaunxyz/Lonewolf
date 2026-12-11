@@ -61,6 +61,26 @@ describe("normalizeHeliusTransaction", () => {
     });
   });
 
+
+  it("uses Parsed Events swap input/output mints to resolve multi-hop routes",()=>{
+    const wallet="wallet";
+    const pumpMint="pump-token";
+    const result=normalizeHeliusTransaction({
+      signature:"multi-hop",slot:333,blockTime:1_700_000_300,fee:5000,
+      summary:{type:"swap",parsedData:{input_mint:WRAPPED_SOL_MINT,output_mint:pumpMint,in_amount:"1500000000000",actual_out_amount:"64672839261950"}},
+      tokenTransfers:[
+        {fromUserAccount:wallet,toUserAccount:"router",mint:WRAPPED_SOL_MINT,rawTokenAmount:"1500000000000",decimals:9},
+        {fromUserAccount:wallet,toUserAccount:"router",mint:"USDC",rawTokenAmount:"500000000",decimals:6},
+        {fromUserAccount:"router",toUserAccount:wallet,mint:pumpMint,rawTokenAmount:"64672839261950",decimals:6}
+      ]
+    },{...options,feeToQuote:(_tx,_quote)=>0.000005});
+    expect(result.acceptedAsTrade).toBe(true);
+    expect(result.event).toMatchObject({
+      classification:"swap_trade",side:"buy",quoteMint:WRAPPED_SOL_MINT,quoteAmount:1500,
+      tokenMint:pumpMint,tokenAmount:64672839.26195,feeQuoteAmount:0.000005
+    });
+  });
+
   it("normalizes native SOL quote amounts from lamports", () => {
     const result = normalizeHeliusTransaction({
       ...base,
