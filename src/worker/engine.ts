@@ -129,19 +129,48 @@ export class LoneWolfEngine {
         await this.state.storage.put("lastAutoMonitoringError",error instanceof Error?error.message:"Automatic candidate monitoring failed");
       }
       let backfillResult:WatchlistBackfillResult={walletsScanned:0,pagesScanned:0,transactionsSeen:0,normalizedEvents:0,acceptedTrades:0,completeWallets:0,completedWallets:[],errors:[]};
+      const backfillAttemptAt=Date.now();
+      await this.state.storage.put("lastBackfillAttemptAt",backfillAttemptAt);
+      try{
+        await this.env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('backfill_last_attempt_at',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
+          .bind(new Date(backfillAttemptAt).toISOString()).run();
+      }catch(diagnosticError){
+        console.error("LONE_WOLF_BACKFILL_DIAGNOSTIC_WRITE_FAILED",{message:diagnosticError instanceof Error?diagnosticError.message:"Backfill attempt diagnostic persistence failed"});
+      }
       try{
         const result=await runWatchlistBackfill(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,2);
         backfillResult=result;
         await this.state.storage.put("lastRun",result);
         if(Array.isArray(result.errors)&&result.errors.length>0){
           corePipelineHealthy=false;
-          await this.state.storage.put("lastBackfillError",result.errors.length+" wallet backfill error(s): "+result.errors.slice(0,3).map(item=>item.walletAddress+": "+item.error).join(" | "));
+          const message=(result.errors.length+" wallet backfill error(s): "+result.errors.slice(0,3).map(item=>item.walletAddress+": "+item.error).join(" | ")).replace(/api-key=[^&\\s]+/gi,"api-key=[redacted]").slice(0,500);
+          await this.state.storage.put("lastBackfillError",message);
+          try{
+            await this.env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('backfill_last_error',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
+              .bind(message).run();
+          }catch(diagnosticError){
+            console.error("LONE_WOLF_BACKFILL_DIAGNOSTIC_WRITE_FAILED",{message:diagnosticError instanceof Error?diagnosticError.message:"Backfill error diagnostic persistence failed"});
+          }
         }else{
           await this.state.storage.delete("lastBackfillError");
+          try{
+            await this.env.DB.prepare("DELETE FROM app_settings WHERE key='backfill_last_error'").run();
+            await this.env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('backfill_last_success_at',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
+              .bind(new Date(Date.now()).toISOString()).run();
+          }catch(diagnosticError){
+            console.error("LONE_WOLF_BACKFILL_DIAGNOSTIC_WRITE_FAILED",{message:diagnosticError instanceof Error?diagnosticError.message:"Backfill success diagnostic persistence failed"});
+          }
         }
       }catch(error){
         corePipelineHealthy=false;
-        await this.state.storage.put("lastBackfillError",error instanceof Error?error.message:"Watchlist backfill failed");
+        const message=(error instanceof Error?error.message:"Watchlist backfill failed").replace(/api-key=[^&\\s]+/gi,"api-key=[redacted]").slice(0,500);
+        await this.state.storage.put("lastBackfillError",message);
+        try{
+          await this.env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('backfill_last_error',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
+            .bind(message).run();
+        }catch(diagnosticError){
+          console.error("LONE_WOLF_BACKFILL_DIAGNOSTIC_WRITE_FAILED",{message:diagnosticError instanceof Error?diagnosticError.message:"Backfill error diagnostic persistence failed"});
+        }
       }
       try{
         const rebuild=await rebuildWalletPositions(this.env.DB,backfillResult.completedWallets,this.env.BIRDEYE_API_KEY?{historicalPriceProvider:new BirdeyeHistoricalPriceClient({apiKey:this.env.BIRDEYE_API_KEY})}:{});
@@ -261,6 +290,7 @@ export class LoneWolfEngine {
     return {
       active: await this.state.storage.get<boolean>("active") ?? false,
       lastRun: await this.state.storage.get("lastRun") ?? null,
+      lastBackfillAttemptAt: await this.state.storage.get<number>("lastBackfillAttemptAt") ?? null,
       lastBackfillError: await this.state.storage.get<string>("lastBackfillError") ?? null,
       lastRebuildError: await this.state.storage.get<string>("lastRebuildError") ?? null,
       lastCandidateRefreshError: await this.state.storage.get<string>("lastCandidateRefreshError") ?? null,
