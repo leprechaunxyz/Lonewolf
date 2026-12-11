@@ -17,7 +17,7 @@ describe("D1EventStore",()=>{
     const store=new D1EventStore(db);
     expect(await store.saveEvent("helius",event())).toBe("inserted");
     expect(await store.saveEvent("helius",event())).toBe("duplicate");
-    expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining("INSERT OR IGNORE"));
+    expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO ingestion_events"));
   });
   it("batches event inserts and legacy wallet-address repairs",async()=>{
     const run=vi.fn();
