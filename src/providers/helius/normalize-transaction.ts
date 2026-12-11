@@ -22,6 +22,7 @@ export interface HeliusTransactionLike {
     tokenAmount?: number;
     uiAmount?: number;
     amount?: number | string;
+    rawTokenAmount?: number | string;
     decimals?: number;
   }>;
   nativeTransfers?: Array<{
@@ -87,6 +88,21 @@ export function normalizeHeliusTransaction(
     blockTime: blockTime!,
     walletAddress: options.walletAddress
   };
+
+  if (type === "swap") {
+    const parsedSwap = getParsedSwapAmounts(normalized, options.walletAddress, options.quoteMints);
+    if (parsedSwap) {
+      const feeQuoteAmount = options.feeToQuote(normalized, parsedSwap.quoteMint);
+      if (feeQuoteAmount === undefined || !Number.isFinite(feeQuoteAmount) || feeQuoteAmount < 0) {
+        return {event:{...eventBase,classification:"unknown",affectedMints},acceptedAsTrade:false,reason:"network_fee_not_converted_to_quote_asset"};
+      }
+      return {
+        event:{...eventBase,classification:"swap_trade",side:parsedSwap.side,tokenMint:parsedSwap.tokenMint,tokenAmount:parsedSwap.tokenAmount,quoteMint:parsedSwap.quoteMint,quoteAmount:parsedSwap.quoteAmount,feeQuoteAmount,sourceTraderAddress:options.walletAddress},
+        acceptedAsTrade:true,
+        reason:"parsed_swap_mints_with_wallet_balance_deltas"
+      };
+    }
+  }
 
   if (type !== "swap") {
     const classification = type.includes("transfer") ? "transfer"
@@ -167,9 +183,60 @@ export function normalizeHeliusTransaction(
 function getTokenTransferUiAmount(transfer: NonNullable<HeliusTransactionLike["tokenTransfers"]>[number]): number | undefined {
   if (typeof transfer.tokenAmount === "number" && Number.isFinite(transfer.tokenAmount)) return transfer.tokenAmount;
   if (typeof transfer.uiAmount === "number" && Number.isFinite(transfer.uiAmount)) return transfer.uiAmount;
-  if (transfer.amount !== undefined && Number.isInteger(transfer.decimals) && transfer.decimals! >= 0 && transfer.decimals! <= 18) {
-    const rawAmount = Number(transfer.amount);
+  const rawValue=transfer.rawTokenAmount??transfer.amount;
+  if (rawValue !== undefined && Number.isInteger(transfer.decimals) && transfer.decimals! >= 0 && transfer.decimals! <= 18) {
+    const rawAmount = Number(rawValue);
     if (Number.isFinite(rawAmount)) return rawAmount / 10 ** transfer.decimals!;
   }
   return undefined;
+}
+
+
+function getParsedSwapAmounts(
+  tx:HeliusTransactionLike,
+  walletAddress:string,
+  quoteMints:Set<string>
+):{side:"buy"|"sell";tokenMint:string;tokenAmount:number;quoteMint:string;quoteAmount:number}|null{
+  const data=tx.summary?.parsedData;
+  if(!data)return null;
+  const inputMint=String(data.input_mint??data.inputMint??"");
+  const outputMint=String(data.output_mint??data.outputMint??"");
+  if(!inputMint||!outputMint)return null;
+  const inputIsQuote=quoteMints.has(inputMint);
+  const outputIsQuote=quoteMints.has(outputMint);
+  if(inputIsQuote===outputIsQuote)return null;
+  const inputDelta=getWalletDeltaForMint(tx,walletAddress,inputMint);
+  const outputDelta=getWalletDeltaForMint(tx,walletAddress,outputMint);
+  if(inputDelta===undefined||outputDelta===undefined||Math.abs(inputDelta)<1e-12||Math.abs(outputDelta)<1e-12)return null;
+  if(inputDelta>=0||outputDelta<=0)return null;
+  if(inputIsQuote){
+    return {side:"buy",quoteMint:inputMint,quoteAmount:Math.abs(inputDelta),tokenMint:outputMint,tokenAmount:Math.abs(outputDelta)};
+  }
+  return {side:"sell",tokenMint:inputMint,tokenAmount:Math.abs(inputDelta),quoteMint:outputMint,quoteAmount:Math.abs(outputDelta)};
+}
+
+function getWalletDeltaForMint(tx:HeliusTransactionLike,walletAddress:string,mint:string):number|undefined{
+  let delta=0;
+  let found=false;
+  if(mint===NATIVE_SOL_MINT){
+    for(const transfer of tx.nativeTransfers??[]){
+      const amount=Number(transfer.amount);
+      if(!Number.isFinite(amount)||amount<=0)continue;
+      const to=transfer.toUserAccount??transfer.to;
+      const from=transfer.fromUserAccount??transfer.from;
+      if(to===walletAddress){delta+=amount/1_000_000_000;found=true;}
+      if(from===walletAddress){delta-=amount/1_000_000_000;found=true;}
+    }
+  }else{
+    for(const transfer of tx.tokenTransfers??[]){
+      if(transfer.mint!==mint)continue;
+      const amount=getTokenTransferUiAmount(transfer);
+      if(amount===undefined||amount<=0)continue;
+      const to=transfer.toUserAccount??transfer.to;
+      const from=transfer.fromUserAccount??transfer.from;
+      if(to===walletAddress){delta+=amount;found=true;}
+      if(from===walletAddress){delta-=amount;found=true;}
+    }
+  }
+  return found?delta:undefined;
 }
