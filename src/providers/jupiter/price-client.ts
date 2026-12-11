@@ -13,7 +13,7 @@ export interface JupiterPriceClientOptions {
 export class JupiterPriceClient {
   private readonly fetchImpl: typeof fetch;
   constructor(private readonly options: JupiterPriceClientOptions = {}) {
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
   }
 
   async getPrices(mints: string[]): Promise<Record<string, JupiterTokenPrice>> {
