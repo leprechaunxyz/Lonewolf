@@ -1,6 +1,7 @@
 import { normalizeHeliusTransaction, NATIVE_SOL_MINT, WRAPPED_SOL_MINT, type HeliusTransactionLike } from "../providers/helius/normalize-transaction.js";
 import { convertNetworkFeeLamportsToQuote, type HistoricalUsdPriceProvider } from "../ingestion/fee-conversion.js";
 import { D1EventStore, type D1Binding } from "../storage/d1-event-store.js";
+import type { WalletActivityEvent } from "../ingestion/events.js";
 
 interface D1QueryStatement {
   bind(...values: unknown[]): D1QueryStatement;
@@ -79,6 +80,9 @@ export async function runWatchlistBackfill(
         result.transactionsSeen += response.data.length;
 
         let pageHadFeeConversionError = false;
+        let walletIntegrityReason: string | null = null;
+        const pageEvents: WalletActivityEvent[] = [];
+        const acceptedEventIds = new Set<string>();
         for (const raw of response.data) {
           if (typeof raw !== "object" || raw === null) continue;
           let normalized = normalizeHeliusTransaction(raw as HeliusTransactionLike, {
@@ -122,25 +126,29 @@ export async function runWatchlistBackfill(
           }
           if (normalized.reason.startsWith("historical_fee_conversion_failed")) {
             pageHadFeeConversionError = true;
-            result.errors.push({walletAddress:wallet.wallet_address,error:normalized.reason});
-            await db.prepare("INSERT INTO wallet_history_integrity(wallet_address,status,reason,updated_at) VALUES(?,'incomplete',?,datetime('now')) ON CONFLICT(wallet_address) DO UPDATE SET status='incomplete',reason=excluded.reason,updated_at=datetime('now')")
-              .bind(wallet.wallet_address,normalized.reason).run();
+            if(result.errors.length<10)result.errors.push({walletAddress:wallet.wallet_address,error:normalized.reason});
+            walletIntegrityReason=walletIntegrityReason??normalized.reason;
             continue;
           }
           if (!normalized.event) {
-            result.errors.push({walletAddress:wallet.wallet_address,error:normalized.reason});
-            await db.prepare("INSERT INTO wallet_history_integrity(wallet_address,status,reason,updated_at) VALUES(?,'incomplete',?,datetime('now')) ON CONFLICT(wallet_address) DO UPDATE SET status='incomplete',reason=excluded.reason,updated_at=datetime('now')")
-              .bind(wallet.wallet_address,normalized.reason).run();
+            if(result.errors.length<10)result.errors.push({walletAddress:wallet.wallet_address,error:normalized.reason});
+            walletIntegrityReason=walletIntegrityReason??normalized.reason;
             continue;
           }
-          const saved = await store.saveEvent("helius", normalized.event);
-          if (saved === "inserted") result.normalizedEvents += 1;
-          if (normalized.acceptedAsTrade && saved === "inserted") result.acceptedTrades += 1;
+          pageEvents.push(normalized.event);
+          if(normalized.acceptedAsTrade)acceptedEventIds.add(normalized.event.eventId);
         }
 
-        // Do not advance past a swap whose network fee could not be converted.
-        // The page is replayed on the next cycle after the historical price source recovers.
+        if(walletIntegrityReason){
+          await db.prepare("INSERT INTO wallet_history_integrity(wallet_address,status,reason,updated_at) VALUES(?,'incomplete',?,datetime('now')) ON CONFLICT(wallet_address) DO UPDATE SET status='incomplete',reason=excluded.reason,updated_at=datetime('now')")
+            .bind(wallet.wallet_address,walletIntegrityReason).run();
+        }
+        // Do not save or advance past a swap whose network fee could not be converted.
+        // The entire page is replayed on the next cycle after historical pricing recovers.
         if (pageHadFeeConversionError) break;
+        const savedPage=await store.saveEvents("helius",pageEvents);
+        result.normalizedEvents+=savedPage.inserted;
+        result.acceptedTrades+=savedPage.insertedEvents.filter(event=>acceptedEventIds.has(event.eventId)).length;
         cursor = response.paginationToken ?? null;
         completed = cursor === null;
         await store.saveCheckpoint(wallet.wallet_address, "helius", windowStart, windowEnd, {
