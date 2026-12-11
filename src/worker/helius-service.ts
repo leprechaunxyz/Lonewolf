@@ -112,7 +112,7 @@ export async function runWatchlistBackfill(
                 event: {
                   eventId: trade.eventId, signature: trade.signature, slot: trade.slot, eventIndex: trade.eventIndex,
                   blockTime: trade.blockTime, walletAddress: trade.walletAddress, classification: "unknown",
-                  affectedMints: trade.affectedMints
+                  ...(trade.affectedMints ? {affectedMints: trade.affectedMints} : {})
                 },
                 acceptedAsTrade: false,
                 reason: message
