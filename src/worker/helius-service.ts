@@ -154,6 +154,11 @@ export async function runWatchlistBackfill(
         if (completed) break;
       }
       if (completed) {
+        const integrity = await db.prepare("SELECT reason FROM wallet_history_integrity WHERE wallet_address=?")
+          .bind(wallet.wallet_address).first<{reason:string}>();
+        if (integrity?.reason.startsWith("historical_fee_conversion_failed")) {
+          await db.prepare("DELETE FROM wallet_history_integrity WHERE wallet_address=?").bind(wallet.wallet_address).run();
+        }
         result.completeWallets += 1;
         result.completedWallets.push(wallet.wallet_address);
       }
