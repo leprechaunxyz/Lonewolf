@@ -11,7 +11,7 @@ function event(): WalletActivityEvent {
 }
 describe("D1EventStore",()=>{
   it("reports inserted and duplicate events from D1 change counts",async()=>{
-    const run=vi.fn().mockResolvedValueOnce({meta:{changes:1}}).mockResolvedValueOnce({meta:{changes:1}}).mockResolvedValueOnce({meta:{changes:0}}).mockResolvedValueOnce({meta:{changes:1}});
+    const run=vi.fn().mockResolvedValueOnce({meta:{changes:1}}).mockResolvedValueOnce({meta:{changes:0}}).mockResolvedValueOnce({meta:{changes:1}});
     const statement={bind:vi.fn().mockReturnThis(),run};
     const db={prepare:vi.fn().mockReturnValue(statement)} as unknown as D1Binding;
     const store=new D1EventStore(db);
@@ -19,6 +19,20 @@ describe("D1EventStore",()=>{
     expect(await store.saveEvent("helius",event())).toBe("duplicate");
     expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining("INSERT OR IGNORE"));
   });
+  it("batches event inserts and legacy wallet-address repairs",async()=>{
+    const run=vi.fn();
+    const statement={bind:vi.fn().mockReturnThis(),run};
+    const batch=vi.fn().mockResolvedValue([{meta:{changes:1}},{meta:{changes:0}},{meta:{changes:0}},{meta:{changes:1}}]);
+    const db={prepare:vi.fn().mockReturnValue(statement),batch} as unknown as D1Binding;
+    const store=new D1EventStore(db);
+    const result=await store.saveEvents("helius",[event(),{...event(),eventId:"sig:1",eventIndex:1}]);
+    expect(result.inserted).toBe(1);
+    expect(result.duplicates).toBe(1);
+    expect(result.insertedEvents).toHaveLength(1);
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(batch.mock.calls[0]?.[0]).toHaveLength(4);
+  });
+
   it("persists resumable backfill checkpoint data",async()=>{
     const run=vi.fn().mockResolvedValue({meta:{changes:1}});
     const statement={bind:vi.fn().mockReturnThis(),run};
