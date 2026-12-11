@@ -1,4 +1,5 @@
 import { normalizeHeliusTransaction, NATIVE_SOL_MINT, WRAPPED_SOL_MINT, type HeliusTransactionLike } from "../providers/helius/normalize-transaction.js";
+import { convertNetworkFeeLamportsToQuote, type HistoricalUsdPriceProvider } from "../ingestion/fee-conversion.js";
 import { D1EventStore, type D1Binding } from "../storage/d1-event-store.js";
 
 interface D1QueryStatement {
@@ -37,6 +38,7 @@ export async function runWatchlistBackfill(
   apiKey: string,
   nowSeconds = Math.floor(Date.now() / 1000),
   maxPagesPerWallet = 2,
+  historicalPriceProvider?: HistoricalUsdPriceProvider,
 ): Promise<WatchlistBackfillResult> {
   if (!apiKey.trim()) throw new Error("HELIUS_API_KEY is not configured");
   if (!Number.isInteger(maxPagesPerWallet) || maxPagesPerWallet < 1 || maxPagesPerWallet > 10) {
@@ -46,6 +48,8 @@ export async function runWatchlistBackfill(
     "SELECT w.wallet_address FROM wallet_watchlist w LEFT JOIN (SELECT wallet_address,MAX(window_end) AS latest_window_end,MAX(CASE WHEN completed=0 THEN 1 ELSE 0 END) AS has_incomplete FROM ingestion_checkpoints WHERE provider='helius' GROUP BY wallet_address) c ON c.wallet_address=w.wallet_address WHERE w.status IN ('active','paused','rejected') ORDER BY CASE WHEN c.wallet_address IS NULL THEN 0 WHEN c.has_incomplete=1 THEN 1 ELSE 2 END,COALESCE(c.latest_window_end,0),w.added_at LIMIT 100"
   ).all<WatchRow>()).results ?? [];
   const store = new D1EventStore(db);
+  const historicalPriceCache = new Map<string, Promise<number>>();
+  const quoteMints = new Set(["So11111111111111111111111111111111111111112", NATIVE_SOL_MINT, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"]);
   const result: WatchlistBackfillResult = {
     walletsScanned: wallets.length, pagesScanned: 0, transactionsSeen: 0,
     normalizedEvents: 0, acceptedTrades: 0, completeWallets: 0, completedWallets: [], errors: []
@@ -76,22 +80,55 @@ export async function runWatchlistBackfill(
 
         for (const raw of response.data) {
           if (typeof raw !== "object" || raw === null) continue;
-          const normalized = normalizeHeliusTransaction(raw as HeliusTransactionLike, {
+          let normalized = normalizeHeliusTransaction(raw as HeliusTransactionLike, {
             walletAddress: wallet.wallet_address,
-            quoteMints: new Set(["So11111111111111111111111111111111111111112", NATIVE_SOL_MINT, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"]),
+            quoteMints,
             feeToQuote: (tx, quoteMint) => {
               const feeLamports = Number(tx.fee);
               if (!Number.isFinite(feeLamports) || feeLamports < 0) return undefined;
               const feeSol = feeLamports / 1_000_000_000;
               if (quoteMint === WRAPPED_SOL_MINT || quoteMint === NATIVE_SOL_MINT) return feeSol;
-              return undefined;
+              // A provisional zero is replaced below with a historical SOL/quote conversion.
+              return 0;
             }
           });
+          if (normalized.acceptedAsTrade && normalized.event?.quoteMint && normalized.event.quoteMint !== WRAPPED_SOL_MINT && normalized.event.quoteMint !== NATIVE_SOL_MINT) {
+            const parsed = (raw as HeliusTransactionLike).parsed;
+            const feeLamports = Number((raw as HeliusTransactionLike).fee ?? parsed?.fee);
+            try {
+              const feeQuoteAmount = await convertNetworkFeeLamportsToQuote(
+                feeLamports,
+                normalized.event.quoteMint,
+                normalized.event.blockTime,
+                historicalPriceProvider,
+                historicalPriceCache
+              );
+              if (feeQuoteAmount === undefined) throw new Error("Historical network-fee conversion is unavailable");
+              normalized = {...normalized,event:{...normalized.event,feeQuoteAmount},reason:"unambiguous_swap_balance_deltas_with_historical_fee_conversion"};
+            } catch (feeError) {
+              const trade = normalized.event;
+              const message = "historical_fee_conversion_failed: " + (feeError instanceof Error ? feeError.message : "unknown fee conversion error");
+              normalized = {
+                event: {
+                  eventId: trade.eventId, signature: trade.signature, slot: trade.slot, eventIndex: trade.eventIndex,
+                  blockTime: trade.blockTime, walletAddress: trade.walletAddress, classification: "unknown",
+                  affectedMints: trade.affectedMints
+                },
+                acceptedAsTrade: false,
+                reason: message
+              };
+            }
+          }
           if (!normalized.event) {
             result.errors.push({walletAddress:wallet.wallet_address,error:normalized.reason});
             await db.prepare("INSERT INTO wallet_history_integrity(wallet_address,status,reason,updated_at) VALUES(?,'incomplete',?,datetime('now')) ON CONFLICT(wallet_address) DO UPDATE SET status='incomplete',reason=excluded.reason,updated_at=datetime('now')")
               .bind(wallet.wallet_address,normalized.reason).run();
             continue;
+          }
+          if (normalized.reason.startsWith("historical_fee_conversion_failed")) {
+            result.errors.push({walletAddress:wallet.wallet_address,error:normalized.reason});
+            await db.prepare("INSERT INTO wallet_history_integrity(wallet_address,status,reason,updated_at) VALUES(?,'incomplete',?,datetime('now')) ON CONFLICT(wallet_address) DO UPDATE SET status='incomplete',reason=excluded.reason,updated_at=datetime('now')")
+              .bind(wallet.wallet_address,normalized.reason).run();
           }
           const saved = await store.saveEvent("helius", normalized.event);
           if (saved === "inserted") result.normalizedEvents += 1;
