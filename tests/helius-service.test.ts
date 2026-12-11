@@ -65,4 +65,36 @@ describe("watchlist backfill exit monitoring",()=>{
   expect(historicalPriceProvider.getHistoricalPriceUsd).toHaveBeenCalledTimes(2);
  });
 
+ it("does not checkpoint or store a stablecoin swap when historical fee conversion is unavailable",async()=>{
+  const savedEvents:any[]=[];
+  const checkpointWrites:string[]=[];
+  const db={prepare:(sql:string)=>{
+   let values:unknown[]=[];
+   const statement:any={
+    bind(...args:unknown[]){values=args;return statement;},
+    async all(){return sql.includes("wallet_watchlist")?{results:[{wallet_address:"wallet"}]}:{results:[]};},
+    async first(){return null;},
+    async run(){
+     if(sql.includes("INSERT OR IGNORE INTO ingestion_events"))savedEvents.push(JSON.parse(String(values[6])));
+     if(sql.includes("INSERT INTO ingestion_checkpoints"))checkpointWrites.push(sql);
+     return {meta:{changes:1}};
+    }
+   };
+   return statement;
+  }} as unknown as D1QueryBinding;
+  const transaction={
+   signature:"swap-signature",slot:123,blockTime:1_800_000_000,fee:5000,summary:{type:"swap"},
+   tokenTransfers:[
+    {fromUserAccount:"wallet",mint:"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",tokenAmount:1},
+    {toUserAccount:"wallet",mint:"TOKEN",tokenAmount:2}
+   ]
+  };
+  vi.stubGlobal("fetch",vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({data:[transaction],paginationToken:null}),{status:200})));
+  const result=await runWatchlistBackfill(db,"test-key",1_800_000_100,1);
+  expect(result.acceptedTrades).toBe(0);
+  expect(result.errors[0]?.error).toContain("historical_fee_conversion_failed");
+  expect(savedEvents).toHaveLength(0);
+  expect(checkpointWrites).toHaveLength(0);
+ });
+
 });
