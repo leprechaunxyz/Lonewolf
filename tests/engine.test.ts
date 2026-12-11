@@ -121,7 +121,7 @@ describe("LONE WOLF Durable Object engine",()=>{
   await engine.alarm();
   expect(values.get("lastBackfillError")).toContain("Helius timeout");
   expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),[],expect.anything());
-  expect(mocks.candidates).toHaveBeenCalledWith(expect.anything());
+  expect(mocks.candidates).toHaveBeenCalledWith(expect.anything(),undefined,25);
   expect(mocks.following).toHaveBeenCalledOnce();
  });
  it("blocks paper signals when a backfill completes with per-wallet errors",async()=>{
@@ -173,7 +173,7 @@ describe("LONE WOLF Durable Object engine",()=>{
   const {engine}=harness("observe");
   await engine.alarm();
   expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),[],expect.anything());
-  expect(mocks.candidates).toHaveBeenCalledWith(expect.anything());
+  expect(mocks.candidates).toHaveBeenCalledWith(expect.anything(),undefined,25);
   expect(mocks.following).toHaveBeenCalledOnce();
  });
  it("throttles completed discovery scans to one per six hours",async()=>{
