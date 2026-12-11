@@ -33,6 +33,20 @@ describe("D1EventStore",()=>{
     expect(batch.mock.calls[0]?.[0]).toHaveLength(4);
   });
 
+  it("upgrades previously unknown or transfer rows when a replay identifies a swap",async()=>{
+    const prepared:string[]=[];
+    const statement={bind:vi.fn().mockReturnThis(),run:vi.fn()};
+    const batch=vi.fn().mockResolvedValue([{meta:{changes:1}},{meta:{changes:0}}]);
+    const db={prepare:vi.fn((sql:string)=>{prepared.push(sql);return statement;}),batch} as unknown as D1Binding;
+    const store=new D1EventStore(db);
+    const swap={...event(),classification:"swap_trade" as const};
+    const result=await store.saveEvents("helius",[swap]);
+    expect(result.inserted).toBe(1);
+    expect(result.insertedEvents[0]?.classification).toBe("swap_trade");
+    expect(prepared[0]).toContain("ON CONFLICT(event_id) DO UPDATE");
+    expect(prepared[0]).toContain("excluded.classification='swap_trade'");
+  });
+
   it("persists resumable backfill checkpoint data",async()=>{
     const run=vi.fn().mockResolvedValue({meta:{changes:1}});
     const statement={bind:vi.fn().mockReturnThis(),run};
