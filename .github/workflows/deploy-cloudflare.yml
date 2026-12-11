@@ -22,22 +22,42 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.confirm_observe_only == true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.confirm_observe_only == true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      - name: Skip stale CI completion if main has moved on
+        id: freshness
+        env:
+          DEPLOY_SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          CURRENT_MAIN_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$CURRENT_MAIN_SHA" != "$DEPLOY_SOURCE_SHA" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Skipping stale build $DEPLOY_SOURCE_SHA; main is now $CURRENT_MAIN_SHA."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.freshness.outputs.skip != 'true'
         with:
           node-version: 22
       - run: npm install
+        if: steps.freshness.outputs.skip != 'true'
       - run: npm audit --audit-level=moderate
+        if: steps.freshness.outputs.skip != 'true'
       - run: npm run typecheck
+        if: steps.freshness.outputs.skip != 'true'
       - run: node --check scripts/deploy-cloudflare.mjs
+        if: steps.freshness.outputs.skip != 'true'
       - run: npm run build:worker
+        if: steps.freshness.outputs.skip != 'true'
       - run: npm test
+        if: steps.freshness.outputs.skip != 'true'
       - name: Upload source to the existing Worker without changing bindings or routes
+        if: steps.freshness.outputs.skip != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: "2ee4edcffeec7bb0bfd5d6d48f36dccf"
