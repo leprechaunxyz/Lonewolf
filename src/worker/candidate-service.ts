@@ -13,10 +13,11 @@ interface PerformanceRow {
 export interface CandidateRefreshResult {scored:number;qualified:number;unqualified:number;unscored:number;quoteMint:string|null}
 
 /** Scores watched source wallets only when all operator-selected quote and scoring settings exist. */
-export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses?:string[]):Promise<CandidateRefreshResult>{
+export async function refreshCandidateProfiles(db:D1QueryBinding,walletAddresses?:string[],batchLimit=25):Promise<CandidateRefreshResult>{
+ if(!Number.isInteger(batchLimit)||batchLimit<1||batchLimit>100)throw new RangeError("batchLimit must be between 1 and 100");
  const watched=walletAddresses!==undefined
-  ? [...new Set(walletAddresses)].map(wallet_address=>({wallet_address}))
-  : (await db.prepare("SELECT wallet_address FROM wallet_watchlist WHERE status='active'").all<{wallet_address:string}>()).results??[];
+  ? [...new Set(walletAddresses)].slice(0,batchLimit).map(wallet_address=>({wallet_address}))
+  : (await db.prepare("SELECT w.wallet_address FROM wallet_watchlist w LEFT JOIN trader_profiles p ON p.address=w.wallet_address WHERE w.status='active' ORDER BY COALESCE(p.updated_at,'1970-01-01'),w.added_at LIMIT ?").bind(batchLimit).all<{wallet_address:string}>()).results??[];
  const addresses=watched.map(row=>row.wallet_address);
  const settingsRows=(await db.prepare("SELECT key,value FROM risk_configuration WHERE enabled=1").all<SettingRow>()).results??[];
  const settings=new Map(settingsRows.map(row=>[row.key,row.value]));
