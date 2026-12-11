@@ -4,25 +4,22 @@
 
 - Operator preview: [https://lonewolf-operator.leprechaunxyz.workers.dev](https://lonewolf-operator.leprechaunxyz.workers.dev)
 - Repository: [leprechaunxyz/Lonewolf](https://github.com/leprechaunxyz/Lonewolf), branch main.
-- The automatic GitHub Actions CI → Cloudflare pipeline is now verified: CI run [48882947583](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48882947583) passed for commit bc33c5450c74ab3c30ccd987d69ee6a15df407e8 (61 test files, 311 tests); deployment run [48883016470](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48883016470) succeeded.
-- Cloudflare deployment read-back confirms active version 20b4f98f-393b-473a-9340-fc88595f0f21 at 100% traffic, created 2026-12-11 21:49:49 UTC. The dashboard now surfaces discovery, candidate monitoring, backfill, rebuild, qualification, following-selection, and pipeline-error diagnostics. Existing D1/DO bindings, observability, required secret names/types, and workers.dev routing were preserved. Preview routing remains disabled.
-- The deployment workflow checks out the exact CI commit, skips stale CI completions if main has moved, rebuilds and re-tests, then runs scripts/deploy-cloudflare.mjs. The script refuses deployment unless production is in observe mode, trading_paused=1, and live_trading_enabled=0. It uploads source only; it does not change bindings, routes, secrets, or production trading configuration.
-- The first deployment attempt correctly refused to upload when it found trading_paused=0. Audit history showed GLOBAL_STOP_CLEARED at 21:41:56 UTC; the global stop was restored at 21:44:23 UTC and recorded as SAFETY_PAUSE_REASSERTED (audit id 8). Current read-back is observe / paused / live disabled. No paper orders or live transactions were executed.
-- The prior Durable Object status included an Helius discovery failure: Illegal invocation caused by invoking the platform fetch function with the wrong this receiver. HeliusParsedEventsClient now binds the default fetch function to globalThis and has a regression test. This fix is deployed, but a successful post-deployment Helius discovery cycle and evidence rows are still pending verification.
-- Production D1 still has zero rows for wallet watchlist, discovery evidence, ingestion events, trader profiles, paper orders, paper fills, positions, and risk configuration. Real provider discovery and paper execution are not yet verified.
-- No Inverso integration. No live signing, transaction broadcasting, wallet funding, or automated withdrawals.
+- Automatic GitHub Actions CI → Cloudflare pipeline is active. Latest CI [48885213375](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48885213375) passed for commit 9f6cabca3fc5842f6faed3f0d634b7275b16518e (63 test files, 318 tests); deployment [48885304841](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48885304841) succeeded.
+- Cloudflare active version 0ff8eebd-4a25-4026-8455-06990cdeef3f at 100% traffic, created 22:04:10 UTC. Existing D1/DO bindings, secrets, observability, and workers.dev routing were preserved.
+- Production discovery verified: 453 evidence rows, 231 unique wallet addresses, 100 active discovery candidates, and 100 unscored candidate profiles. No wallets are followed. Ingestion events/checkpoints are still zero pending the corrected backfill cycle.
+- Provider fetch receiver issue fixed across Helius Parsed Events, Helius DAS, Birdeye historical price/token security/wallet net worth, and Jupiter price/swap/token clients.
+- Helius transaction-history requests now use time.gte/time.lte, first-time backfill is limited to the five-day evaluation window, and stablecoin-quoted trades require historical SOL-to-quote fee conversion. A failed conversion leaves the page cursor unadvanced so the data can be retried.
+- D1 backfill diagnostics record attempt, success, and error. Read them before treating history ingestion as healthy.
+- Production remains observe-only, trading_paused=1, live_trading_enabled=0. Paper orders, fills, positions, and risk_configuration remain zero.
+- No Inverso integration. No live signing, transaction broadcasting, wallet funding, or withdrawals.
 
 ## Paper-testing acceptance gate
 
-1. Verify a post-deployment Durable Object cycle and successful Helius discovery against real Solana RPC responses.
-2. Confirm discovered wallets are added to candidate monitoring but are not marked as followed.
-3. Verify historical backfill and normalized source swap events; cross-check owner, token, side, amount, signature, slot, and block time against Solana RPC.
-4. Verify position reconstruction, valuation completeness, five-day performance, qualification/disqualification, and trader selection with real history. Incomplete history must not qualify a wallet.
-5. Resolve the paper-only configuration values (quote asset, virtual starting capital, qualification thresholds, portfolio limits, and execution-cost assumptions) and obtain explicit operator approval for a paper session.
-6. Test entries, partial exits, full exits, disqualification liquidation, provider outages, duplicate/reordered events, restart/replay, stale quotes, and global-stop behavior. Confirm active P&L and audit history in the dashboard.
-7. Keep live trading, signing, transaction broadcasting, and withdrawals disabled. Paper readiness is not authorization for live trading.
-
-The dashboard URL is an operator preview, not proof that the data pipeline is live.
+1. Verify a post-deployment backfill attempt and read back backfill_last_attempt_at / backfill_last_success_at / backfill_last_error.
+2. Confirm ingestion_events and ingestion_checkpoints populate with real Helius history, normalized swap events, exact quote-denominated fees, and completed five-day windows.
+3. Verify candidate scoring and qualification; incomplete history or fee conversion errors must keep a wallet unqualified.
+4. Continue discovery cursor pages and candidate promotion in bounded batches.
+5. Resolve paper-only configuration values and obtain explicit approval for a paper session. Keep live trading, signing, transaction broadcasting, and withdrawals disabled.
 
 ---
 ## Engineering update — 9 December 2026
