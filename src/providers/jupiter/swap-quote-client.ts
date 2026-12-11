@@ -20,7 +20,10 @@ export interface JupiterSwapQuote {
 
 /** Quote-only Jupiter Swap API V2 client. It never requests a taker transaction or signs anything. */
 export class JupiterSwapQuoteClient {
-  constructor(private readonly apiKey?: string, private readonly fetchImpl: typeof fetch = fetch) {}
+  private readonly fetchImpl: typeof fetch;
+  constructor(private readonly apiKey?: string, fetchImpl: typeof fetch = fetch) {
+    this.fetchImpl = fetchImpl === fetch ? fetch.bind(globalThis) : fetchImpl;
+  }
 
   async getQuote(request: JupiterSwapQuoteRequest): Promise<JupiterSwapQuote> {
     if (!request.inputMint.trim() || !request.outputMint.trim() || request.inputMint === request.outputMint) {
