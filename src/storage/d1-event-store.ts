@@ -8,6 +8,7 @@ export interface D1PreparedStatement {
 }
 export interface D1Binding {
   prepare(sql: string): D1PreparedStatement;
+  batch?(statements:D1PreparedStatement[]):Promise<D1RunResult[]>;
 }
 
 /** Durable event sink and checkpoint adapter for the Worker D1 binding. */
@@ -15,15 +16,42 @@ export class D1EventStore {
   constructor(private readonly db: D1Binding) {}
 
   async saveEvent(provider: string, event: WalletActivityEvent): Promise<"inserted" | "duplicate"> {
-    const result = await this.db.prepare(
-      "INSERT OR IGNORE INTO ingestion_events(event_id,provider,signature,slot,event_index,classification,payload_json,processed,wallet_address) VALUES(?,?,?,?,?,?,?,0,?)"
-    ).bind(
-      event.eventId, provider, event.signature, event.slot, event.eventIndex,
-      event.classification, JSON.stringify(event), event.walletAddress
-    ).run();
-    await this.db.prepare("UPDATE ingestion_events SET wallet_address=? WHERE event_id=? AND wallet_address IS NULL")
-      .bind(event.walletAddress,event.eventId).run();
-    return (result.meta?.changes ?? 0) > 0 ? "inserted" : "duplicate";
+    const result=await this.saveEvents(provider,[event]);
+    return result.inserted===1?"inserted":"duplicate";
+  }
+
+  async saveEvents(provider:string,events:WalletActivityEvent[]):Promise<{inserted:number;duplicates:number;insertedEvents:WalletActivityEvent[]}>{
+    let inserted=0;
+    let duplicates=0;
+    const insertedEvents:WalletActivityEvent[]=[];
+    const insertSql="INSERT OR IGNORE INTO ingestion_events(event_id,provider,signature,slot,event_index,classification,payload_json,processed,wallet_address) VALUES(?,?,?,?,?,?,?,0,?)";
+    const updateSql="UPDATE ingestion_events SET wallet_address=? WHERE event_id=? AND wallet_address IS NULL";
+    for(let offset=0;offset<events.length;offset+=50){
+      const chunk=events.slice(offset,offset+50);
+      if(this.db.batch){
+        const statements:D1PreparedStatement[]=[];
+        for(const event of chunk){
+          statements.push(this.db.prepare(insertSql).bind(event.eventId,provider,event.signature,event.slot,event.eventIndex,event.classification,JSON.stringify(event),event.walletAddress));
+          statements.push(this.db.prepare(updateSql).bind(event.walletAddress,event.eventId));
+        }
+        const results=await this.db.batch(statements);
+        for(let index=0;index<chunk.length;index++){
+          if((results[index*2]?.meta?.changes??0)>0){inserted++;insertedEvents.push(chunk[index]!);}
+          else duplicates++;
+        }
+      }else{
+        for(const event of chunk){
+          const result=await this.db.prepare(insertSql).bind(event.eventId,provider,event.signature,event.slot,event.eventIndex,event.classification,JSON.stringify(event),event.walletAddress).run();
+          if((result.meta?.changes??0)>0){
+            inserted++;insertedEvents.push(event);
+          }else{
+            duplicates++;
+            await this.db.prepare(updateSql).bind(event.walletAddress,event.eventId).run();
+          }
+        }
+      }
+    }
+    return {inserted,duplicates,insertedEvents};
   }
 
   async saveCheckpoint(
