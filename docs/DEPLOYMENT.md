@@ -4,45 +4,27 @@
 
 - Operator preview: [https://lonewolf-operator.leprechaunxyz.workers.dev](https://lonewolf-operator.leprechaunxyz.workers.dev)
 - Repository: [leprechaunxyz/Lonewolf](https://github.com/leprechaunxyz/Lonewolf), branch main.
-- The deployment pipeline is GitHub Actions CI → Cloudflare Worker. A successful CI completion on main triggers the source-deployment workflow. A manual observe-only dispatch remains available as a fallback.
-- The deployment workflow checks out the exact commit that passed CI, rebuilds and re-tests it, then runs scripts/deploy-cloudflare.mjs. The script refuses deployment unless production is in observe mode, trading_paused=1, and live_trading_enabled=0. It also validates the existing D1/DO bindings, required schema, observability, and required secret names/types. It uploads source only; it does not change bindings, routes, secrets, or production trading configuration.
-- Latest previously verified CI: [run 48257203159](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48257203159), commit b16a1d247088fc34225915f34624c1bd5c22b3fe, successful. The new automatic deployment trigger must pass its own CI run and complete a deployment before the pipeline change is considered verified.
-- Cloudflare's active deployment at the 11 December inspection was still version 9d4d031e-b3db-4b1a-ab97-00a485d5cd4a, created 9 December. It was not the latest GitHub source. Do not assume a source commit is deployed until the Cloudflare deployment version and deployed code are read back.
-- Read-only D1 check on 11 December confirmed operating_mode=observe, trading_paused=1, and live_trading_enabled=0. Row counts were zero for wallet watchlist, discovery evidence, ingestion events, trader profiles, paper orders, paper fills, positions, and risk configuration. No discovery success/error diagnostic was present. Real provider discovery and paper execution are not verified.
-- The Worker architecture card confirms the existing Worker, D1 database, Durable Object engine, and workers.dev route. Preview routing is disabled.
+- The automatic GitHub Actions CI → Cloudflare pipeline is now verified: CI run [48882278255](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48882278255) passed for commit 8a7cce8c0d0f6c341485665d61037c6f9d1c495d2 (61 test files, 311 tests); deployment run [48882357534](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48882357534) succeeded.
+- Cloudflare deployment read-back confirms active version d2d5cc49-08e4-45a0-b7f7-261176abd286 at 100% traffic, created 2026-12-11 21:45:48 UTC. Existing D1/DO bindings, observability, required secret names/types, and workers.dev routing were preserved. Preview routing remains disabled.
+- The deployment workflow checks out the exact CI commit, skips stale CI completions if main has moved, rebuilds and re-tests, then runs scripts/deploy-cloudflare.mjs. The script refuses deployment unless production is in observe mode, trading_paused=1, and live_trading_enabled=0. It uploads source only; it does not change bindings, routes, secrets, or production trading configuration.
+- The first deployment attempt correctly refused to upload when it found trading_paused=0. Audit history showed GLOBAL_STOP_CLEARED at 21:41:56 UTC; the global stop was restored at 21:44:23 UTC and recorded as SAFETY_PAUSE_REASSERTED (audit id 8). Current read-back is observe / paused / live disabled. No paper orders or live transactions were executed.
+- The prior Durable Object status included an Helius discovery failure: Illegal invocation caused by invoking the platform fetch function with the wrong this receiver. HeliusParsedEventsClient now binds the default fetch function to globalThis and has a regression test. This fix is deployed, but a successful post-deployment Helius discovery cycle and evidence rows are still pending verification.
+- Production D1 still has zero rows for wallet watchlist, discovery evidence, ingestion events, trader profiles, paper orders, paper fills, positions, and risk configuration. Real provider discovery and paper execution are not yet verified.
 - No Inverso integration. No live signing, transaction broadcasting, wallet funding, or automated withdrawals.
 
 ## Paper-testing acceptance gate
 
-1. Confirm the automated workflow deploys the exact passing main commit to the existing Worker.
-2. Confirm /api/health and the authenticated dashboard API work; confirm unauthenticated protected routes reject requests.
-3. Confirm the Durable Object is active and its status/alarms reflect real runs, not merely successful request completion.
-4. Verify real Helius discovery returns valid Solana wallet evidence; confirm candidate auto-monitoring does not mark candidates as followed.
-5. Verify Helius backfill and normalization produce source swap events with correct owner, token, side, amount, signature, slot, and block time. Cross-check sample transactions against Solana RPC independently.
-6. Verify position reconstruction, valuation completeness, five-day performance, qualification/disqualification, and trader selection with real history. Incomplete history must not qualify a wallet.
-7. Only after those gates pass, settle unresolved paper-only configuration (quote asset, virtual starting capital, numerical portfolio caps, fees/slippage/impact assumptions, and qualification thresholds) and obtain explicit operator approval to start a paper session.
-8. Test entries, partial exits, full exits, disqualification liquidation, provider outages, duplicate/reordered events, restart/replay, stale quotes, and global-stop behavior. Confirm active P&L and audit history in the dashboard.
-9. Keep live trading, signing, transaction broadcasting, and withdrawals disabled. Paper readiness is not authorization for live trading.
+1. Verify a post-deployment Durable Object cycle and successful Helius discovery against real Solana RPC responses.
+2. Confirm discovered wallets are added to candidate monitoring but are not marked as followed.
+3. Verify historical backfill and normalized source swap events; cross-check owner, token, side, amount, signature, slot, and block time against Solana RPC.
+4. Verify position reconstruction, valuation completeness, five-day performance, qualification/disqualification, and trader selection with real history. Incomplete history must not qualify a wallet.
+5. Resolve the paper-only configuration values (quote asset, virtual starting capital, qualification thresholds, portfolio limits, and execution-cost assumptions) and obtain explicit operator approval for a paper session.
+6. Test entries, partial exits, full exits, disqualification liquidation, provider outages, duplicate/reordered events, restart/replay, stale quotes, and global-stop behavior. Confirm active P&L and audit history in the dashboard.
+7. Keep live trading, signing, transaction broadcasting, and withdrawals disabled. Paper readiness is not authorization for live trading.
 
-The user wants the pipeline to run through ChatGPT → GitHub → Cloudflare, with no Inverso integration. The dashboard link is the operator preview; it is not proof that the data pipeline is live.
+The dashboard URL is an operator preview, not proof that the data pipeline is live.
 
 ---
-
-# Deployment and operator setup
-
-## Current deployed state — verified 9 December 2026
-
-- Cloudflare D1 database: lonewolf-db (ID `4807a3f1-9a88-4a5b-90bd-b2f1f53c8c1c`).
-- Worker script: `lonewolf-operator`; Durable Object namespace: `LoneWolfEngine`.
-- The latest GitHub source was deployed successfully by GitHub Actions run [48245101568](https://github.com/leprechaunxyz/Lonewolf/actions/runs/48245101568), on `main` at commit `2efe08db2af8cab7d57493fbbe778b43ba10b605`. Cloudflare's deployment API confirms version `4150a13a-2e9a-4fd3-8b9a-910c8cec2eaa` is active at 100% traffic.
-- The workflow passed dependency audit, TypeScript typecheck, deployment-script syntax check, Worker build, full unit tests, and Worker source upload.
-- The deployment preflight verified observe-only mode, engaged global stop, live trading disabled, expected D1 and Durable Object bindings, required schema, Worker observability, and the four required Worker secret names/types. Secret values were never read or printed.
-- The mobile-friendly dashboard is included in the deployed Worker at `/`. Its protected API uses bearer-token authentication. The operator successfully logged in after rotating `ADMIN_TOKEN`, which verifies the authenticated `/api/dashboard` request. A separate unauthenticated-API rejection check and broader runtime health/provider checks remain outstanding.
-- The account-level workers.dev subdomain `leprechaunxyz` exists. After explicit operator approval, the per-Worker `workers.dev` route was enabled (`enabled=true`, `previews_enabled=false`). No custom Worker domain is attached. The dashboard is reachable at `https://lonewolf-operator.leprechaunxyz.workers.dev`.
-- Production remains observe-only: `operating_mode=observe`, `trading_paused=1`, and `live_trading_enabled=0`. During post-login inspection, `trading_paused` was found at `0` following a dashboard control action (`GLOBAL_STOP_CLEARED` in the audit log). It was immediately restored to `1`, verified by D1 read-back, and recorded as `SAFETY_PAUSE_REASSERTED`. The background Durable Object engine was started in observe mode; it does not enable paper or live execution. Paper mode has not been enabled or validated end-to-end.
-- Production D1 has no `d1_migrations` history table. Its schema was provisioned incrementally; do not run the full migration directory until the existing baseline is reconciled.
-
-
 ## Engineering update — 9 December 2026
 
 - Added paper-only forced liquidation for positions belonging to traders disqualified by the three-loss or 50% profit-peak giveback rules. Exits use quote-only Jupiter pricing, simulated execution, durable idempotency, and capped exponential retry when a valid quote/fill cannot be produced.
