@@ -20,6 +20,18 @@ describe("HeliusParsedEventsClient", () => {
     expect(body.time).toEqual({ gte: 100, lt: 200 });
   });
 
+  it("binds the platform fetch receiver when no fetch override is supplied", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const client = new HeliusParsedEventsClient({ apiKey: "test-key", maxRetries: 0 });
+      await client.scanAddress({ address: "wallet", time: { gte: 1, lt: 2 } });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("retries rate limits and then succeeds", async () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response("slow down", { status: 429 }))
