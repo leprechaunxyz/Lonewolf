@@ -51,7 +51,7 @@ export class HeliusParsedEventsClient {
 
   constructor(private readonly options: HeliusClientOptions) {
     if (!options.apiKey.trim()) throw new Error("HELIUS_API_KEY is required");
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
     this.baseUrl = (options.baseUrl ?? "https://mainnet.helius-rpc.com").replace(/\/$/, "");
     this.maxRetries = options.maxRetries ?? 3;
     this.retryBaseDelayMs = options.retryBaseDelayMs ?? 500;
