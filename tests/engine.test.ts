@@ -37,7 +37,7 @@ beforeEach(()=>{
  vi.clearAllMocks();
  mocks.backfill.mockResolvedValue({completedWallets:["wallet"],walletsScanned:1});
  mocks.discovery.mockResolvedValue({complete:true,newEvidence:3,programsScanned:3});
- mocks.promoteCandidates.mockResolvedValue({availableCandidates:3,newlyMonitored:3,batchLimit:100});
+ mocks.promoteCandidates.mockResolvedValue({availableCandidates:3,newlyMonitored:3,batchLimit:25});
  mocks.rebuild.mockResolvedValue({positionsWritten:1});
  mocks.candidates.mockResolvedValue({refreshed:1});
  mocks.following.mockResolvedValue({configured:true,selected:["wallet"]});
@@ -102,10 +102,10 @@ describe("LONE WOLF Durable Object engine",()=>{
   const {engine,storage,values,alarms}=harness("observe");
   await engine.alarm();
   expect(mocks.discovery).toHaveBeenCalledWith(expect.anything(),"helius",expect.any(Number),1,2000);
-  expect(mocks.promoteCandidates).toHaveBeenCalledWith(expect.anything(),100);
+  expect(mocks.promoteCandidates).toHaveBeenCalledWith(expect.anything(),25);
   expect(mocks.backfill).toHaveBeenCalledOnce();
   expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),["wallet"],expect.objectContaining({historicalPriceProvider:expect.anything()}));
-  expect(mocks.candidates).toHaveBeenCalledWith(expect.anything());
+  expect(mocks.candidates).toHaveBeenCalledWith(expect.anything(),undefined,25);
   expect(mocks.following).toHaveBeenCalledOnce();
   expect(mocks.createContext).not.toHaveBeenCalled();
   expect(values.get("lastError")).toBeUndefined();
