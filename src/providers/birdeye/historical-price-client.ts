@@ -14,7 +14,7 @@ export class BirdeyeHistoricalPriceClient {
  private readonly fetchImpl:typeof fetch;
  constructor(private readonly options:BirdeyeHistoricalPriceClientOptions){
   if(!options.apiKey.trim())throw new Error("Birdeye API key is required");
-  this.fetchImpl=options.fetchImpl??fetch;
+  this.fetchImpl=options.fetchImpl??fetch.bind(globalThis);
  }
  async getHistoricalPriceUsd(mint:string,unixTime:number):Promise<BirdeyeHistoricalPrice>{
   if(!mint.trim())throw new Error("Token mint is required");
