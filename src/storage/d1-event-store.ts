@@ -24,7 +24,7 @@ export class D1EventStore {
     let inserted=0;
     let duplicates=0;
     const insertedEvents:WalletActivityEvent[]=[];
-    const insertSql="INSERT OR IGNORE INTO ingestion_events(event_id,provider,signature,slot,event_index,classification,payload_json,processed,wallet_address) VALUES(?,?,?,?,?,?,?,0,?)";
+    const insertSql="INSERT INTO ingestion_events(event_id,provider,signature,slot,event_index,classification,payload_json,processed,wallet_address) VALUES(?,?,?,?,?,?,?,0,?) ON CONFLICT(event_id) DO UPDATE SET classification=excluded.classification,payload_json=excluded.payload_json,wallet_address=COALESCE(ingestion_events.wallet_address,excluded.wallet_address) WHERE (ingestion_events.classification IN ('unknown','transfer') AND excluded.classification='swap_trade') OR (ingestion_events.classification='swap_trade' AND excluded.classification='swap_trade' AND ingestion_events.payload_json!=excluded.payload_json)";
     const updateSql="UPDATE ingestion_events SET wallet_address=? WHERE event_id=? AND wallet_address IS NULL";
     for(let offset=0;offset<events.length;offset+=50){
       const chunk=events.slice(offset,offset+50);
