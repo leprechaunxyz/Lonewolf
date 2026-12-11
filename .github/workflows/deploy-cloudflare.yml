@@ -1,6 +1,10 @@
-name: Deploy Cloudflare Worker source (manual)
+name: Deploy Cloudflare Worker source
 
 on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       confirm_observe_only:
@@ -18,10 +22,12 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ inputs.confirm_observe_only == true }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.confirm_observe_only == true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
