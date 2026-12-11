@@ -47,38 +47,7 @@ interface Env {
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 
-async function runEngineWatchdog(env:Env):Promise<void>{
-  const rows=await env.DB.prepare("SELECT key,value FROM app_settings WHERE key IN ('discovery_last_success_at','backfill_last_attempt_at','engine_watchdog_last_wake_at')").all<{key:string;value:string}>();
-  const values=new Map((rows.results??[]).map(row=>[row.key,row.value]));
-  const parseTime=(value:string|undefined):number=>{
-    if(!value)return 0;
-    const numeric=Number(value);
-    return Number.isFinite(numeric)&&numeric>0?numeric:Date.parse(value)||0;
-  };
-  const lastActivityAt=Math.max(parseTime(values.get("discovery_last_success_at")),parseTime(values.get("backfill_last_attempt_at")));
-  const nowMs=Date.now();
-  const lastWakeAt=parseTime(values.get("engine_watchdog_last_wake_at"));
-  if(!lastActivityAt||nowMs-lastActivityAt<17*60_000||nowMs-lastWakeAt<15*60_000)return;
-  const id=env.ENGINE.idFromName("primary");
-  const response=await env.ENGINE.get(id).fetch(new Request("https://engine.internal/wake",{method:"POST"}));
-  if(!response.ok){
-    const body=await response.text();
-    const message=("Engine watchdog wake rejected ("+response.status+"): "+body).slice(0,400);
-    await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('engine_watchdog_last_error',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')").bind(message).run();
-    console.error("LONE_WOLF_ENGINE_WATCHDOG_WAKE_REJECTED",{status:response.status,message});
-    return;
-  }
-  await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('engine_watchdog_last_wake_at',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')").bind(new Date(nowMs).toISOString()).run();
-  await env.DB.prepare("DELETE FROM app_settings WHERE key='engine_watchdog_last_error'").run();
-  console.warn("LONE_WOLF_ENGINE_WATCHDOG_WAKE",{lastActivityAt,wakeAt:nowMs});
-}
-
 export default {
-  scheduled(_controller: {scheduledTime:number}, env: Env, ctx: {waitUntil(promise:Promise<unknown>):void}): void {
-    ctx.waitUntil(runEngineWatchdog(env).catch(error=>{
-      console.error("LONE_WOLF_ENGINE_WATCHDOG_FAILED",{message:error instanceof Error?error.message:"Engine watchdog failed"});
-    }));
-  },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
