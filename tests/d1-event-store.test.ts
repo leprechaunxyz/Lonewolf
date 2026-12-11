@@ -45,6 +45,7 @@ describe("D1EventStore",()=>{
     expect(result.insertedEvents[0]?.classification).toBe("swap_trade");
     expect(prepared[0]).toContain("ON CONFLICT(event_id) DO UPDATE");
     expect(prepared[0]).toContain("excluded.classification='swap_trade'");
+    expect(prepared[0]).toContain("processed=0");
   });
 
   it("persists resumable backfill checkpoint data",async()=>{
