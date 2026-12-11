@@ -17,7 +17,7 @@ export class BirdeyeTokenSecurityClient {
  private readonly fetchImpl:typeof fetch;
  constructor(private readonly options:BirdeyeTokenSecurityClientOptions){
   if(!options.apiKey.trim())throw new Error("Birdeye API key is required");
-  this.fetchImpl=options.fetchImpl??fetch;
+  this.fetchImpl=options.fetchImpl??fetch.bind(globalThis);
  }
  async getTokenSecurity(mint:string):Promise<BirdeyeTokenSecurityObservation>{
   if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint))throw new Error("A valid Solana token mint is required");
