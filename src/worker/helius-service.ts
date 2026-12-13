@@ -40,14 +40,18 @@ export async function runWatchlistBackfill(
   nowSeconds = Math.floor(Date.now() / 1000),
   maxPagesPerWallet = 2,
   historicalPriceProvider?: HistoricalUsdPriceProvider,
+  maxWallets = 25,
 ): Promise<WatchlistBackfillResult> {
   if (!apiKey.trim()) throw new Error("HELIUS_API_KEY is not configured");
   if (!Number.isInteger(maxPagesPerWallet) || maxPagesPerWallet < 1 || maxPagesPerWallet > 10) {
     throw new RangeError("maxPagesPerWallet must be between 1 and 10");
   }
+  if (!Number.isInteger(maxWallets) || maxWallets < 1 || maxWallets > 25) {
+    throw new RangeError("maxWallets must be between 1 and 25");
+  }
   const wallets = (await db.prepare(
     "SELECT w.wallet_address FROM wallet_watchlist w LEFT JOIN (SELECT wallet_address,MAX(window_end) AS latest_window_end,MAX(CASE WHEN completed=0 THEN 1 ELSE 0 END) AS has_incomplete FROM ingestion_checkpoints WHERE provider='helius' GROUP BY wallet_address) c ON c.wallet_address=w.wallet_address WHERE w.status IN ('active','paused','rejected') ORDER BY CASE WHEN c.has_incomplete=1 THEN 0 WHEN c.wallet_address IS NULL THEN 1 ELSE 2 END,COALESCE(c.latest_window_end,0),w.added_at LIMIT 25"
-  ).all<WatchRow>()).results ?? [];
+  ).bind(maxWallets).all<WatchRow>()).results ?? [];
   const store = new D1EventStore(db);
   const historicalPriceCache = new Map<string, Promise<number>>();
   const quoteMints = new Set(["So11111111111111111111111111111111111111112", NATIVE_SOL_MINT, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"]);
