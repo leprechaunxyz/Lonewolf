@@ -12,6 +12,9 @@ on:
         required: true
         type: boolean
         default: false
+  schedule:
+    # One-time recovery deployment after the 13 Dec 2026 D1 daily quota reset.
+    - cron: '5 0 14 12 *'
 
 permissions:
   contents: read
@@ -22,7 +25,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.confirm_observe_only == true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.confirm_observe_only == true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') || (github.event_name == 'schedule' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +36,11 @@ jobs:
         env:
           DEPLOY_SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$(date -u +%F)" != "2026-12-14" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Skipping one-time D1-quota recovery deployment outside 2026-12-14."
+            exit 0
+          fi
           CURRENT_MAIN_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
           if [ "$CURRENT_MAIN_SHA" != "$DEPLOY_SOURCE_SHA" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
