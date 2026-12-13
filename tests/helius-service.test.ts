@@ -7,6 +7,7 @@ afterEach(()=>vi.unstubAllGlobals());
 describe("watchlist backfill exit monitoring",()=>{
  it("continues ingesting paused wallets so risk-reducing source exits are not lost",async()=>{
   const queries:string[]=[];
+  const walletLimitBindings:unknown[][]=[];
   const db={prepare:(sql:string)=>{
    queries.push(sql);
    const statement:any={
