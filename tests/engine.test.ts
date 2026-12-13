@@ -230,7 +230,7 @@ describe("LONE WOLF Durable Object engine",()=>{
   await engine.alarm();
   const blockedUntil=values.get("d1QuotaBlockedUntil") as number;
   expect(blockedUntil).toBeGreaterThan(now);
-  expect(new Date(blockedUntil).toISOString()).toMatch(/T00:01:00\\.000Z$/);
+  expect(new Date(blockedUntil).toISOString()).toMatch(/T00:01:00\.000Z$/);
   expect(values.get("lastD1QuotaError")).toContain("daily row read limit");
   expect(mocks.backfill).not.toHaveBeenCalled();
   expect(alarms).toEqual([blockedUntil]);
