@@ -331,7 +331,6 @@ export class LoneWolfEngine {
       lastBackfillAttemptAt: await this.state.storage.get<number>("lastBackfillAttemptAt") ?? null,
       d1QuotaBlockedUntil: await this.state.storage.get<number>("d1QuotaBlockedUntil") ?? null,
       lastD1QuotaError: await this.state.storage.get<string>("lastD1QuotaError") ?? null,
-      lastD1QuotaError: await this.state.storage.get<string>("lastD1QuotaError") ?? null,
       lastBackfillError: await this.state.storage.get<string>("lastBackfillError") ?? null,
       lastRebuildError: await this.state.storage.get<string>("lastRebuildError") ?? null,
       lastCandidateRefreshError: await this.state.storage.get<string>("lastCandidateRefreshError") ?? null,
