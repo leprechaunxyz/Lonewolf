@@ -90,3 +90,15 @@ The latest Worker source and dashboard are deployed and reachable through the en
 - The audit log still records the background ingestion start request, the earlier global-stop-cleared action, and the subsequent safety-pause reassertion. The global stop remains engaged.
 - Source inspection confirms discovery is a bounded, read-only Helius scan that persists evidence for manual review and does not auto-promote wallets. It runs on the first incomplete scan and then when a prior scan is incomplete or at least six hours have elapsed; the general observe engine cycle is scheduled every 15 minutes. The Durable Object's live discovery result/error fields have not yet been independently read back, so a successful discovery cycle is not claimed.
 - No provider API calls were made during this check; provider connectivity and actual discovery output remain unverified. No paper/live trading, signing, transaction submission, wallet funding, or withdrawals were enabled.
+
+
+## D1 workload incident — 2026-12-13
+
+- Cloudflare Worker telemetry for 13 December shows 59 successful `LoneWolfEngine` Durable Object alarm executions, approximately every 15 minutes. The activity is alarm-driven; no evidence in the sampled telemetry points to an external request loop or live trading.
+- Cloudflare returned both D1 free-tier daily row-write and daily row-read limit errors. The first observed write-limit error was at 14:40 UTC. Subsequent reads also returned the daily read-limit error.
+- `wallet_discovery_evidence` grew from 453 rows in the earlier 11 December inspection to 50,394 rows on 13 December.
+- Code inspection identified the workload pattern: while discovery was incomplete it could run on every 15-minute alarm (up to 2,000 scanned transactions per program across three programs); each backfill cycle selected up to 25 wallets and fetched up to two pages of 100 transactions per wallet; and candidate promotion repeatedly grouped the full discovery-evidence table.
+- Mitigation committed on 13 December: discovery is throttled to one attempt per six hours even when incomplete, with a 250-transaction per-program scan budget; candidate promotion runs at most once per six hours; backfill is bounded to two wallets and one page per wallet per cycle; and a D1 daily-quota circuit breaker defers the Durable Object until 00:01 UTC after detecting a daily read/write quota error.
+- GitHub CI passed for commit `f4290193130207cc5ef3c0aeac0005eab934a679`: 63 test files and 323 tests passed, including quota-backoff and bounded-backfill tests.
+- Cloudflare deployment did not complete because the deployment script's mandatory safety preflight could not read the D1 operating-mode/global-stop settings while the daily read quota was exhausted. Do not bypass this preflight. The currently deployed Worker has not yet received this mitigation.
+- The Worker was not paused. No production mode, global-stop, live-trading, or account settings were changed. Existing safety posture remains observe-only, global stop engaged, live disabled. Retry source deployment after the D1 daily quota resets at midnight UTC and the safety preflight can read the settings again.
