@@ -154,7 +154,8 @@ export class LoneWolfEngine {
       const historicalPriceProvider=this.env.BIRDEYE_API_KEY?new BirdeyeHistoricalPriceClient({apiKey:this.env.BIRDEYE_API_KEY}):undefined;
       try{
         const result=await runWatchlistBackfill(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,1,historicalPriceProvider,2);
-        if(result.errors.some(item=>this.isD1QuotaError(item.error))){await this.deferUntilD1Reset(nowMs,result.errors.find(item=>this.isD1QuotaError(item.error))!.error);return;}
+        const backfillQuotaError=result.errors?.find(item=>this.isD1QuotaError(item.error));
+        if(backfillQuotaError){await this.deferUntilD1Reset(nowMs,backfillQuotaError.error);return;}
         backfillResult=result;
         await this.state.storage.put("lastRun",result);
         if(Array.isArray(result.errors)&&result.errors.length>0){
