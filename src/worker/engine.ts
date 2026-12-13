@@ -73,20 +73,28 @@ export class LoneWolfEngine {
   async alarm(): Promise<void> {
     const active = await this.state.storage.get<boolean>("active");
     if (!active) return;
+    const nowMs=Date.now();
+    const d1QuotaBlockedUntil=await this.state.storage.get<number>("d1QuotaBlockedUntil");
+    if(d1QuotaBlockedUntil&&nowMs<d1QuotaBlockedUntil){
+      await this.state.storage.setAlarm(d1QuotaBlockedUntil);
+      return;
+    }
+    if(d1QuotaBlockedUntil){
+      await this.state.storage.delete("d1QuotaBlockedUntil");
+      await this.state.storage.delete("lastD1QuotaError");
+    }
     try {
       if (!this.env.HELIUS_API_KEY) throw new Error("HELIUS_API_KEY is not configured");
-      const nowMs=Date.now();
       const nowSeconds=Math.floor(nowMs/1000);
-      const lastDiscoveryAt=await this.state.storage.get<number>("lastDiscoveryAt")??0;
-      const lastDiscoveryComplete=await this.state.storage.get<boolean>("lastDiscoveryComplete")??false;
+      const lastDiscoveryAttemptAt=await this.state.storage.get<number>("lastDiscoveryAttemptAt")??0;
       const lastDiscoveryErrorAt=await this.state.storage.get<number>("lastDiscoveryErrorAt")??0;
       const priorDiscoveryError=await this.state.storage.get<string>("lastDiscoveryError");
       let discoveryHealthy=!priorDiscoveryError;
-      const discoveryRetryAllowed=!lastDiscoveryErrorAt||nowMs-lastDiscoveryErrorAt>=60*60*1000;
-      if((!lastDiscoveryComplete||nowMs-lastDiscoveryAt>=6*60*60*1000)&&discoveryRetryAllowed){
+      const discoveryRetryAllowed=!lastDiscoveryAttemptAt||nowMs-lastDiscoveryAttemptAt>=6*60*60*1000;
+      if(discoveryRetryAllowed){
         await this.state.storage.put("lastDiscoveryAttemptAt",nowMs);
         try{
-          const discovery=await runProgramWalletDiscovery(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,1,2_000);
+          const discovery=await runProgramWalletDiscovery(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,1,250);
           await this.state.storage.put("lastDiscoveryRun",discovery);
           await this.state.storage.put("lastDiscoveryAt",nowMs);
           await this.state.storage.put("lastDiscoveryComplete",discovery.complete);
@@ -103,6 +111,7 @@ export class LoneWolfEngine {
             });
           }
         }catch(error){
+          if(this.isD1QuotaError(error)){await this.deferUntilD1Reset(nowMs,error);return;}
           discoveryHealthy=false;
           const raw=error instanceof Error?error.message:"Wallet discovery failed";
           const message=raw.replace(/api-key=[^&\\s]+/gi,"api-key=[redacted]").replace(/Bearer +[^ ]+/gi,"Bearer [redacted]").slice(0,500);
@@ -120,13 +129,18 @@ export class LoneWolfEngine {
         }
       }
       let corePipelineHealthy=discoveryHealthy;
-      try{
-        const monitoring=await promoteDiscoveredWalletCandidates(this.env.DB,25);
-        await this.state.storage.put("lastAutoMonitoring",monitoring);
-        await this.state.storage.delete("lastAutoMonitoringError");
-      }catch(error){
-        corePipelineHealthy=false;
-        await this.state.storage.put("lastAutoMonitoringError",error instanceof Error?error.message:"Automatic candidate monitoring failed");
+      const lastAutoMonitoringAt=await this.state.storage.get<number>("lastAutoMonitoringAt")??0;
+      if(!lastAutoMonitoringAt||nowMs-lastAutoMonitoringAt>=6*60*60*1000){
+        try{
+          const monitoring=await promoteDiscoveredWalletCandidates(this.env.DB,100);
+          await this.state.storage.put("lastAutoMonitoring",monitoring);
+          await this.state.storage.put("lastAutoMonitoringAt",nowMs);
+          await this.state.storage.delete("lastAutoMonitoringError");
+        }catch(error){
+          if(this.isD1QuotaError(error)){await this.deferUntilD1Reset(nowMs,error);return;}
+          corePipelineHealthy=false;
+          await this.state.storage.put("lastAutoMonitoringError",error instanceof Error?error.message:"Automatic candidate monitoring failed");
+        }
       }
       let backfillResult:WatchlistBackfillResult={walletsScanned:0,pagesScanned:0,transactionsSeen:0,normalizedEvents:0,acceptedTrades:0,completeWallets:0,completedWallets:[],errors:[]};
       const backfillAttemptAt=Date.now();
@@ -139,7 +153,8 @@ export class LoneWolfEngine {
       }
       const historicalPriceProvider=this.env.BIRDEYE_API_KEY?new BirdeyeHistoricalPriceClient({apiKey:this.env.BIRDEYE_API_KEY}):undefined;
       try{
-        const result=await runWatchlistBackfill(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,2,historicalPriceProvider);
+        const result=await runWatchlistBackfill(this.env.DB,this.env.HELIUS_API_KEY,nowSeconds,1,historicalPriceProvider,2);
+        if(result.errors.some(item=>this.isD1QuotaError(item.error))){await this.deferUntilD1Reset(nowMs,result.errors.find(item=>this.isD1QuotaError(item.error))!.error);return;}
         backfillResult=result;
         await this.state.storage.put("lastRun",result);
         if(Array.isArray(result.errors)&&result.errors.length>0){
@@ -163,6 +178,7 @@ export class LoneWolfEngine {
           }
         }
       }catch(error){
+        if(this.isD1QuotaError(error)){await this.deferUntilD1Reset(nowMs,error);return;}
         corePipelineHealthy=false;
         const message=(error instanceof Error?error.message:"Watchlist backfill failed").replace(/api-key=[^&\\s]+/gi,"api-key=[redacted]").slice(0,500);
         await this.state.storage.put("lastBackfillError",message);
@@ -175,6 +191,7 @@ export class LoneWolfEngine {
       }
       try{
         const rebuild=await rebuildWalletPositions(this.env.DB,backfillResult.completedWallets,historicalPriceProvider?{historicalPriceProvider}:{});
+        if((rebuild.errors??[]).some(item=>this.isD1QuotaError(item.error))){await this.deferUntilD1Reset(nowMs,(rebuild.errors??[]).find(item=>this.isD1QuotaError(item.error))!.error);return;}
         await this.state.storage.put("lastRebuild",rebuild);
         if(Array.isArray(rebuild.errors)&&rebuild.errors.length>0){
           corePipelineHealthy=false;
@@ -183,6 +200,7 @@ export class LoneWolfEngine {
           await this.state.storage.delete("lastRebuildError");
         }
       }catch(error){
+        if(this.isD1QuotaError(error)){await this.deferUntilD1Reset(nowMs,error);return;}
         corePipelineHealthy=false;
         await this.state.storage.put("lastRebuildError",error instanceof Error?error.message:"Position rebuild failed");
       }
@@ -194,6 +212,7 @@ export class LoneWolfEngine {
         await this.state.storage.delete("lastCandidateRefreshError");
         candidateRefreshSucceeded=true;
       }catch(error){
+        if(this.isD1QuotaError(error)){await this.deferUntilD1Reset(nowMs,error);return;}
         corePipelineHealthy=false;
         await this.state.storage.put("lastCandidateRefreshError",error instanceof Error?error.message:"Candidate refresh failed");
       }
@@ -204,6 +223,7 @@ export class LoneWolfEngine {
           await this.state.storage.delete("lastFollowingRebalanceError");
           if(!following.configured)corePipelineHealthy=false;
         }catch(error){
+          if(this.isD1QuotaError(error)){await this.deferUntilD1Reset(nowMs,error);return;}
           corePipelineHealthy=false;
           await this.state.storage.put("lastFollowingRebalanceError",error instanceof Error?error.message:"Following rebalance failed");
         }
@@ -266,6 +286,7 @@ export class LoneWolfEngine {
       }
       await this.state.storage.delete("lastError");
     } catch (error) {
+      if(this.isD1QuotaError(error)){await this.deferUntilD1Reset(Date.now(),error);return;}
       await this.state.storage.put("lastError",error instanceof Error?error.message:"Unknown engine error");
     }
     if (await this.state.storage.get<boolean>("active")) {
@@ -287,11 +308,28 @@ export class LoneWolfEngine {
     }
   }
 
+  private isD1QuotaError(error:unknown):boolean {
+    const message=error instanceof Error?error.message:String(error??"");
+    return /exceeded D1's free tier daily row (?:read|write) limit/i.test(message);
+  }
+
+  private async deferUntilD1Reset(nowMs:number,error:unknown):Promise<void> {
+    const now=new Date(nowMs);
+    const resumeAt=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1,0,1,0,0);
+    const message=(error instanceof Error?error.message:String(error??"D1 daily quota exceeded")).slice(0,500);
+    await this.state.storage.put("d1QuotaBlockedUntil",resumeAt);
+    await this.state.storage.put("lastD1QuotaError",message);
+    await this.state.storage.setAlarm(resumeAt);
+    console.error("LONE_WOLF_D1_QUOTA_CIRCUIT_BREAKER",{message,resumeAt:new Date(resumeAt).toISOString()});
+  }
+
   private async status(): Promise<Record<string,unknown>> {
     return {
       active: await this.state.storage.get<boolean>("active") ?? false,
       lastRun: await this.state.storage.get("lastRun") ?? null,
       lastBackfillAttemptAt: await this.state.storage.get<number>("lastBackfillAttemptAt") ?? null,
+      d1QuotaBlockedUntil: await this.state.storage.get<number>("d1QuotaBlockedUntil") ?? null,
+      lastD1QuotaError: await this.state.storage.get<string>("lastD1QuotaError") ?? null,
       lastBackfillError: await this.state.storage.get<string>("lastBackfillError") ?? null,
       lastRebuildError: await this.state.storage.get<string>("lastRebuildError") ?? null,
       lastCandidateRefreshError: await this.state.storage.get<string>("lastCandidateRefreshError") ?? null,
