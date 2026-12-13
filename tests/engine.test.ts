@@ -101,9 +101,10 @@ describe("LONE WOLF Durable Object engine",()=>{
  it("runs observe ingestion and never initializes paper execution in observe mode",async()=>{
   const {engine,storage,values,alarms}=harness("observe");
   await engine.alarm();
-  expect(mocks.discovery).toHaveBeenCalledWith(expect.anything(),"helius",expect.any(Number),1,2000);
-  expect(mocks.promoteCandidates).toHaveBeenCalledWith(expect.anything(),25);
+  expect(mocks.discovery).toHaveBeenCalledWith(expect.anything(),"helius",expect.any(Number),1,250);
+  expect(mocks.promoteCandidates).toHaveBeenCalledWith(expect.anything(),100);
   expect(mocks.backfill).toHaveBeenCalledOnce();
+  expect(mocks.backfill).toHaveBeenCalledWith(expect.anything(),"helius",expect.any(Number),1,expect.anything(),2);
   expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(),["wallet"],expect.objectContaining({historicalPriceProvider:expect.anything()}));
   expect(mocks.candidates).toHaveBeenCalledWith(expect.anything(),undefined,25);
   expect(mocks.following).toHaveBeenCalledOnce();
@@ -203,7 +204,7 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(mocks.createContext).not.toHaveBeenCalled();
   expect(mocks.processSignals).not.toHaveBeenCalled();
  });
- it("backs off discovery provider failures for one hour instead of retrying every engine cycle",async()=>{
+ it("backs off discovery provider failures for six hours instead of retrying every engine cycle",async()=>{
   mocks.discovery.mockRejectedValue(new Error("Helius discovery unavailable"));
   const {engine,values}=harness("observe");
   await engine.alarm();
@@ -211,6 +212,31 @@ describe("LONE WOLF Durable Object engine",()=>{
   expect(mocks.discovery).toHaveBeenCalledOnce();
   expect(values.get("lastDiscoveryErrorAt")).toBeTypeOf("number");
   expect(values.get("lastDiscoveryError")).toContain("Helius discovery unavailable");
+ });
+
+ 
+ it("throttles incomplete discovery scans to one attempt per six hours",async()=>{
+  mocks.discovery.mockResolvedValue({complete:false,newEvidence:250,programsScanned:3});
+  const {engine}=harness("observe");
+  await engine.alarm();
+  await engine.alarm();
+  expect(mocks.discovery).toHaveBeenCalledOnce();
+ });
+
+ it("defers the engine until the next UTC reset when D1 daily quotas are exhausted",async()=>{
+  mocks.discovery.mockRejectedValue(new Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit."));
+  const {engine,values,alarms}=harness("observe");
+  const now=Date.now();
+  await engine.alarm();
+  const blockedUntil=values.get("d1QuotaBlockedUntil") as number;
+  expect(blockedUntil).toBeGreaterThan(now);
+  expect(new Date(blockedUntil).toISOString()).toMatch(/T00:01:00\\.000Z$/);
+  expect(values.get("lastD1QuotaError")).toContain("daily row read limit");
+  expect(mocks.backfill).not.toHaveBeenCalled();
+  expect(alarms).toEqual([blockedUntil]);
+  await engine.alarm();
+  expect(mocks.discovery).toHaveBeenCalledOnce();
+  expect(alarms).toEqual([blockedUntil,blockedUntil]);
  });
 
  it("does not initialize paper processing without the required Birdeye credential",async()=>{
